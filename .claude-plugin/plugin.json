@@ -1,0 +1,22 @@
+{
+  "name": "skali",
+  "version": "0.1.0",
+  "description": "Workflow and guard rails for building skali platform and project repos with coding agents, via the just recipe contract",
+  "author": {
+    "name": "yanctab"
+  },
+  "repository": "https://github.com/yanctab/skali-claude-plugin",
+  "license": "Apache-2.0",
+  "keywords": [
+    "skali",
+    "workflow",
+    "just",
+    "rust",
+    "tdd",
+    "module-contract"
+  ],
+  "dependencies": [],
+  "engines": {
+    "claudeCode": "2.1.353"
+  }
+}

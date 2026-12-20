@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# Test suite for agents/pr-creator.md rebase-aware recipe (issue #122)
+# Validates that the agent body uses the 4-step rebase recipe.
+
+AGENT="agents/pr-creator.md"
+ERRORS=0
+
+check_criterion() {
+    local name="$1"
+    local check="$2"
+
+    if eval "$check"; then
+        echo "PASS: $name"
+        return 0
+    else
+        echo "FAIL: $name"
+        ERRORS=$((ERRORS + 1))
+        return 1
+    fi
+}
+
+# Extract YAML frontmatter between the first pair of --- delimiters
+get_frontmatter() {
+    local file="$1"
+    awk '/^---$/{c++; if(c==2) exit} c==1 && !/^---$/{print}' "$file"
+}
+
+# Criterion 3: frontmatter tools covers all git subcommands (not just git push)
+check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *)' \
+    "get_frontmatter '$AGENT' | grep -q '^tools: Bash(git \*), Bash(gh \*)$'"
+
+# Criterion 1: body contains git fetch origin main
+check_criterion 'agents/pr-creator.md body contains git fetch origin main' \
+    "grep -q 'git fetch origin main' '$AGENT'"
+
+# Criterion 1: body contains git rebase origin/main
+check_criterion 'agents/pr-creator.md body contains git rebase origin/main' \
+    "grep -q 'git rebase origin/main' '$AGENT'"
+
+# Criterion 1: body contains git push --force-with-lease
+check_criterion 'agents/pr-creator.md body contains git push --force-with-lease' \
+    "grep -q 'git push --force-with-lease' '$AGENT'"
+
+# Criterion 2: body contains conflict-abort directive (git rebase --abort)
+check_criterion 'agents/pr-creator.md body contains git rebase --abort instruction' \
+    "grep -q 'git rebase --abort' '$AGENT'"
+
+echo ""
+if [ $ERRORS -eq 0 ]; then
+    echo "All pr-creator rebase-recipe tests passed."
+    exit 0
+else
+    echo "$ERRORS test(s) failed."
+    exit 1
+fi

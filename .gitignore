@@ -1,0 +1,5 @@
+# Eval run results written by claude plugin eval
+tests/evals/evals/
+# Editor and OS files
+.DS_Store
+*.swp

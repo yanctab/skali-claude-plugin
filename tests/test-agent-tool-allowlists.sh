@@ -1,0 +1,70 @@
+#!/bin/bash
+
+# Test: agent frontmatter tool allowlists are narrowed to only the
+# subcommands each agent actually invokes.
+
+ERRORS=0
+
+check_criterion() {
+    local name="$1"
+    local check="$2"
+
+    if eval "$check"; then
+        echo "PASS: $name"
+        return 0
+    else
+        echo "FAIL: $name"
+        ERRORS=$((ERRORS + 1))
+        return 1
+    fi
+}
+
+# Extract YAML frontmatter between the first pair of --- delimiters
+get_frontmatter() {
+    local file="$1"
+    awk '/^---$/{c++; if(c==2) exit} c==1 && !/^---$/{print}' "$file"
+}
+
+# ── pr-creator: only git push and gh pr create are used ──────────────────────
+
+check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *)' \
+    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Bash(git \*), Bash(gh \*)$'"
+
+# ── test-runner: only just test is used ──────────────────────────────────────
+
+check_criterion 'agents/test-runner.md declares tools: Bash(just test)' \
+    "get_frontmatter agents/test-runner.md | grep -q '^tools: Bash(just test)$'"
+
+# ── lint-checker: only just lint is used ─────────────────────────────────────
+
+check_criterion 'agents/lint-checker.md declares tools: Bash(just lint)' \
+    "get_frontmatter agents/lint-checker.md | grep -q '^tools: Bash(just lint)$'"
+
+# ── ci-monitor: gh * and sleep * both exercised ───────────────────────────────
+
+check_criterion 'agents/ci-monitor.md declares tools: Bash(gh *), Bash(sleep *)' \
+    "get_frontmatter agents/ci-monitor.md | grep -q '^tools: Bash(gh \*), Bash(sleep \*)$'"
+
+# ── issue-runner: only gh issue view needed; just and pr delegated ────────────
+
+check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent' \
+    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(gh issue view \*), Agent$'"
+
+# ── prd-researcher: only gh issue create needed; exploration delegated ─────────
+
+check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *)' \
+    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create \*)$'"
+
+# ── issue-slicer: view PRD and create slice issues; no close/edit ──────────────
+
+check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *)' \
+    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view \*), Bash(gh issue create \*)$'"
+
+echo ""
+if [ $ERRORS -eq 0 ]; then
+    echo "All agent tool-allowlist tests passed."
+    exit 0
+else
+    echo "$ERRORS test(s) failed."
+    exit 1
+fi

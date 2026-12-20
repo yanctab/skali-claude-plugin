@@ -1,0 +1,239 @@
+# skali-claude-plugin
+
+A Claude Code plugin for working on [skali](https://github.com/yanctab/skali)
+and on the variant repos that build a customer's skali. It gives coding
+agents one repeatable workflow (PRD, issues, test-driven implementation,
+pull request) and guard rails that are enforced by hooks, not only written
+down.
+
+It started as a copy of
+[ywflow-claude-plugin](https://github.com/yanctab/ywflow-claude-plugin).
+The two differences: it talks to a project through **just** recipes where
+ywflow uses make targets, and its init step hooks a **variant repo** up to
+skali where ywflow scaffolds a new project.
+
+---
+
+## Concept
+
+### The just contract
+
+Every skill, agent and hook in this plugin talks to a repo through its
+just recipes and never calls `cargo`, `npm`, `sqlx` or `helm` directly.
+Every skali repo has these recipes:
+
+```
+just setup      install the tools needed to work on the repo
+just dev        run it locally
+just build      build it (just build <variant> in skali repos)
+just lint       format check and static analysis
+just test       run the tests
+just package    build images without releasing
+just docs       generate documentation
+just release    tag and trigger the release pipeline
+just new-tile   create a new tile folder
+```
+
+`just --list` shows what a repo has. What is behind a recipe is the
+repo's concern; the plugin only calls recipes, so the same workflow works
+in skali itself and in every variant repo, and CI uses the same interface
+as a developer's machine.
+
+### skali and variant repos
+
+skali is generic. Everything that belongs to one customer lives in that
+customer's own **variant repo**:
+
+```
+skali/                  skali as a git submodule, pinned to a version
+variants/<name>.toml    which tiles are built into this customer's skali
+tiles/<id>/             tiles that exist only for this customer
+config/                 example env files, seed data
+deploy/<env>/           values for skali's Helm chart, encrypted secrets
+justfile                imports skali/skali.just
+```
+
+`/skali:init-variant` creates this and checks that the hook-up works.
+
+### The development loop
+
+```
+/skali:init-variant → /skali:new-tile → /skali:prd-to-issues → /skali:execute <issue>
+```
+
+**`/skali:init-variant`** runs inside a new variant repo. It adds skali as
+a submodule pinned to a version, checks that this skali version has the
+places a variant hooks into (`skali/skali.just`, `skali/tiles/`), writes
+the variant file, the justfile, CI, `AGENTS.md`/`CLAUDE.md` and the
+Claude Code settings, and verifies the result with `just --list`. It
+never overwrites an existing file without asking and never edits
+anything under `skali/`.
+
+**`/skali:new-tile [id | file.md]`** captures a new tile as a tile PRD
+and files it as a GitHub issue; no code changes. It works like
+`/skali:new-prd`, but the subject is one tile. The tile-researcher
+subagent reads the module contract and the existing tiles, shows you a
+tile sketch to confirm, then drafts the PRD. A tile PRD has the same
+seven sections as any PRD, plus the tile spec inside Implementation
+Decisions: Tile, Actions and permissions, Data, API, Jobs, Settings,
+Pages, MCP. The tile spec later becomes the tile's `README.md`. The id
+is checked first: it must be a slug and must not clash with a tile in
+`tiles/` or `skali/tiles/`.
+
+**`/skali:new-prd [file.md]`** captures any other feature as a Product
+Requirements Document and files it as a GitHub issue; no code changes.
+Without an argument it researches the codebase through the
+prd-researcher subagent, shows you a module sketch to confirm, then
+drafts and files the PRD. With a `.md` file it validates the required
+sections and files it directly.
+
+**`/skali:prd-to-issues <issue>`** breaks a PRD issue into
+implementation issues as vertical slices, each a narrow but complete
+path through every layer. You iterate on the breakdown; on approval each
+slice is filed as its own issue in dependency order.
+
+**`/skali:execute <issue>`** implements one issue with test-driven
+development through the issue-runner subagent: one failing test per
+acceptance criterion, the minimum code to pass it, a commit per cycle,
+and a squash-merge pull request. Pass a `PRD:`-titled issue to run the
+dispatch loop over all its slices in dependency order (`--no-wait` skips
+the pause for each merge).
+
+### Guard rails
+
+Hooks stop the mistakes that prose rules do not:
+
+| Hook | What it does |
+|---|---|
+| post-edit lint | after every edit runs `just lint-file <path>` if the repo has that recipe, else `just lint`; silent on success, shows the errors to Claude on failure |
+| refuse commit on main | `git commit` on `main`/`master` is refused |
+| refuse push to main | `git push` to `main`/`master` is refused |
+| refuse git merge | `git merge` is refused; pull requests are squash-merged |
+| refuse non-squash merge | `gh pr merge` without `--squash` is refused |
+| rebase before PR | `gh pr create` on a branch behind `origin/main` is refused |
+| validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
+
+### Context management
+
+Subagents keep verbose output out of the main session:
+
+- **issue-runner** — implements one issue with red-green-refactor cycles
+  and opens the pull request.
+- **loop-orchestrator** — runs all slices of a PRD in dependency order.
+- **prd-researcher** — researches the codebase and drafts the PRD.
+- **tile-researcher** — the same for a tile: reads the module contract
+  and the existing tiles, drafts the tile PRD.
+- **issue-slicer** — breaks a PRD into slices and files them.
+- **pr-creator** — rebases, pushes and opens the pull request.
+- **pr-reviewer** — reviews a pull request and returns a verdict.
+- **test-runner** — runs `just test`, returns only the failures.
+- **lint-checker** — runs `just lint`, returns only the failures.
+- **ci-monitor** — watches a GitHub Actions run, returns only failures.
+
+---
+
+## Prerequisites
+
+- [Claude Code](https://code.claude.com/docs)
+- [just](https://just.systems)
+- `gh` CLI, authenticated: `gh auth login`
+- `jq` (the hooks read their input with it)
+
+---
+
+## Installation
+
+Load a working copy of the plugin directly:
+
+```
+claude --plugin-dir /path/to/skali-claude-plugin
+```
+
+A marketplace entry is not set up yet. `just install` prints the current
+instructions.
+
+---
+
+## Usage
+
+### 1. Hook a variant repo up to skali
+
+```
+cd ~/projects/my-club
+/skali:init-variant
+```
+
+Claude asks for the variant name, the skali version to pin, and which
+generic tiles to include, then creates the files and verifies the
+hook-up. In a repo without commits it stages the files and leaves the
+first commit to you, because the hooks refuse commits on main.
+
+### 2. Describe a tile (or any other feature)
+
+```
+/skali:new-tile matchcalendar   # a new tile
+/skali:new-prd                  # any other feature
+```
+
+### 3. Break the PRD into slices
+
+```
+/skali:prd-to-issues <PRD-issue-number-or-URL>
+```
+
+### 4. Execute each slice
+
+```
+/skali:execute <issue-number-or-URL>
+/skali:execute <PRD-issue-URL>            # all slices, pausing for each merge
+/skali:execute <PRD-issue-URL> --no-wait  # all slices, no pause
+```
+
+Review each pull request and squash-merge it.
+
+---
+
+## Commands reference
+
+| Command | Description |
+|---|---|
+| `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
+| `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then write a PRD file and file it |
+| `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
+| `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
+| `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
+| `/skali:execute <issue>` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
+| `/skali:review-pr <pr>` | Review a pull request; returns `approved`, `needs-fix` or `halt` with findings |
+| `/skali:commit` | Stage changes and create a conventional commit with approval |
+| `/skali:pr-creator` | Push the current branch and open a pull request |
+
+---
+
+## Working on the plugin
+
+```
+just setup    install jq, just, gh and the claude CLI if missing
+just lint     validate the JSON manifests and the shell scripts
+just test     run every tests/test-*.sh
+just build    lint, then test
+just evals    run the live agent evals (slow, costs tokens)
+just release  bump the version, tag and push
+```
+
+The hook scripts are tested by feeding them the JSON Claude Code sends
+and checking the exit code and the message. `tests/evals/` holds
+behaviour evals for the agents. They start Claude sessions, so they are
+not part of `just test`; run them with `just evals`.
+
+## Not ported from ywflow
+
+- `/init-project`, `/init-rust-cli`, `/init-claude-plugin` and their
+  agents: replaced by `/skali:init-variant`.
+- `/update-project`: it audits Makefile, Rust CLI and plugin projects.
+  A skali counterpart (move the pinned skali version, re-check the
+  hook-up) is not written yet.
+- `ywflow.yaml`: configuration for the ywflow tool, not part of a plugin.
+
+## License
+
+Apache-2.0
