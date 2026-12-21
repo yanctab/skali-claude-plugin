@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # rebase-before-pr.sh
-# Blocks gh pr create when the current branch is behind origin/main.
-# Silent on allow. Writes a recovery recipe to stderr and exits 2 on deny.
+# Blocks gh pr create when the current branch conflicts with origin/main.
+# A branch that is only behind main is allowed: pull requests are
+# squash-merged, so it needs no rebase. The check uses git merge-tree,
+# which leaves the branch and the working tree untouched.
+# Silent on allow. Names the conflicting files on stderr and exits 2 on deny.
 #
 # Hook event: PreToolUse
 # Matcher: Bash
@@ -27,14 +30,21 @@ fi
 # Fetch latest origin/main so local tracking ref is up to date
 git fetch origin main --quiet 2>/dev/null || true
 
-# Count commits on origin/main that are not on HEAD
-behind="$(git rev-list HEAD..origin/main --count 2>/dev/null || echo 0)"
+# Without origin/main there is nothing to compare with
+if ! git rev-parse --verify --quiet origin/main > /dev/null; then
+    exit 0
+fi
 
-if [[ "$behind" -gt 0 ]]; then
-    echo "Refused: branch is ${behind} commit(s) behind origin/main. Rebase before opening a PR:" >&2
-    echo "  git fetch origin main" >&2
-    echo "  git rebase origin/main" >&2
-    echo "  git push --force-with-lease" >&2
+# Exit 1 means the merge has conflicts; after the tree id, the output
+# lists the conflicting files
+rc=0
+output="$(git merge-tree --write-tree --name-only --no-messages origin/main HEAD 2>/dev/null)" || rc=$?
+
+if [[ $rc -eq 1 ]]; then
+    echo "Refused: this branch conflicts with origin/main in:" >&2
+    printf '%s\n' "$output" | tail -n +2 | sed '/^$/d; s/^/  /' >&2
+    echo "Resolve the conflict (for example with a rebase on origin/main) before opening a PR." >&2
+    echo "A subagent does not rewrite history on its own: report this to the user." >&2
     exit 2
 fi
 
