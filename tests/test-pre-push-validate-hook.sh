@@ -66,6 +66,17 @@ check_criterion 'the validation output is on stderr' 'grep -q "broken frontmatte
 run "$WORK/plugin" 1 "git status"
 check_criterion 'a command that is not a push is never gated' "[ $CODE -eq 0 ] && [ -z \"\$CALLS\" ]"
 
+# A push chained after other commands is validated like a lone push
+run "$WORK/plugin" 1 'git commit -m "fix: x" && git push -u origin HEAD && gh pr create --base main'
+check_criterion 'a push chained after a commit is validated and refused on failure' \
+    "[ $CODE -eq 2 ] && grep -q 'plugin validate' <<< \"\$CALLS\""
+
+run "$WORK/plugin" 1 $'git add .\ngit push'
+check_criterion 'a bare git push on a later line is validated' "[ $CODE -eq 2 ]"
+
+run "$WORK/plugin" 1 'git log --oneline && gh pr create --base main --title "push x"'
+check_criterion 'a chain without a git push is never gated' "[ $CODE -eq 0 ] && [ -z \"\$CALLS\" ]"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All pre-push validate hook tests passed."

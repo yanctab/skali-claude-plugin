@@ -13,8 +13,11 @@ set -euo pipefail
 payload="$(cat)"
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // ""')"
 
-# Only gate on git push invocations
-if ! printf '%s' "$command" | grep -qE '^(env[[:space:]]+[^=]+=\S+[[:space:]]+)*git(\s+-C\s+\S+)?\s+push(\s|$)'; then
+# Only gate on git push invocations, wherever they sit in a chain
+# shellcheck source=lib/git-push.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/git-push.sh"
+find_git_pushes "$command"
+if [[ ${#GIT_PUSH_ARGS[@]} -eq 0 ]]; then
     exit 0
 fi
 
