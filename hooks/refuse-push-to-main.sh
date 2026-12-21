@@ -19,23 +19,22 @@ if [[ -z "$command" ]]; then
     exit 0
 fi
 
-# Only gate on git push invocations
-if ! printf '%s' "$command" | grep -qE '^(env[[:space:]]+[^=]+=\S+[[:space:]]+)*git(\s+-C\s+\S+)?\s+push(\s|$)'; then
-    exit 0
-fi
+# shellcheck source=lib/git-push.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/git-push.sh"
+find_git_pushes "$command"
 
-# Tokenise the git push command into an array, skipping flags and 'git push' itself
-# Strip the 'git push' prefix (possibly with env/flags before 'push')
-push_args="$(printf '%s' "$command" | sed -E 's/^(env[[:space:]]+[^=]+=\S+[[:space:]]+)*git([[:space:]]+-C[[:space:]]+\S+)?[[:space:]]+push//')"
-
-# Parse positional (non-flag) arguments after 'git push'
+# Positional (non-flag) arguments of every git push in the command
 positional_args=()
-while IFS= read -r token; do
-    # Skip flags (start with -)
-    if [[ "$token" != -* && -n "$token" ]]; then
-        positional_args+=("$token")
-    fi
-done < <(printf '%s\n' $push_args)
+for push_args in "${GIT_PUSH_ARGS[@]+"${GIT_PUSH_ARGS[@]}"}"; do
+    read -ra tokens <<< "$push_args"
+    for token in "${tokens[@]+"${tokens[@]}"}"; do
+        # Drop quotes and closing brackets, so "main" and main) are seen
+        token="${token//[\"\')\}]/}"
+        if [[ -n "$token" && "$token" != -* ]]; then
+            positional_args+=("$token")
+        fi
+    done
+done
 
 # Check each positional arg for forbidden refs
 # Forbidden: main, master, refs/heads/main, refs/heads/master,

@@ -55,6 +55,42 @@ for cmd in "${refusal_cases[@]}"; do
         "echo '$json' | bash '$HOOK_ABS' 2>&1 1>/dev/null | grep -qiE 'pull request|pr create'"
 done
 
+# Runs the hook on a command given as-is (jq builds the JSON, so quotes,
+# newlines and && need no escaping) and prints its exit code
+hook_exit() {
+    jq -n --arg c "$1" '{tool_input:{command:$c}}' | bash "$HOOK_ABS" >/dev/null 2>&1
+    echo $?
+}
+
+# A push to main chained after or inside other commands is still refused
+chained_refusal_cases=(
+    'git add . && git push origin main'
+    'git commit -m x; git push -u origin HEAD:main'
+    'cd repo && env GIT_TRACE=1 git push origin main'
+    '( git push origin "main" )'
+    $'git commit -m x\ngit push origin master'
+)
+
+for cmd in "${chained_refusal_cases[@]}"; do
+    check_criterion "refused: chained push to main: ${cmd//$'\n'/\\n}" \
+        "[ \"\$(hook_exit \"\$cmd\")\" -eq 2 ]"
+done
+
+# Words of other commands chained with a feature-branch push are not refs:
+# gh pr create --base main is a pull request into main, not a push to it
+chained_allow_cases=(
+    'git push -u origin HEAD && gh pr create --base main --title x'
+    'git commit -m "fix: x" && git push -u origin HEAD && gh pr create --base main'
+    $'git commit -m x\ngit push -u origin HEAD\ngh pr create --base main --body "merge into main"'
+    'git push origin feature/x; git log main..HEAD'
+    'gh pr create --base main --title x'
+)
+
+for cmd in "${chained_allow_cases[@]}"; do
+    check_criterion "allow: ${cmd//$'\n'/\\n}" \
+        "[ \"\$(hook_exit \"\$cmd\")\" -eq 0 ]"
+done
+
 # Criterion 3: allow cases — exit 0 with no stdout
 
 # git push to a feature branch
