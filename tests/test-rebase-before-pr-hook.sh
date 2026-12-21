@@ -1,7 +1,9 @@
 #!/bin/bash
 
 # Test suite for hooks/pre-tool-use/rebase-before-pr.sh
-# Validates PreToolUse hook that blocks gh pr create on a stale branch.
+# Validates PreToolUse hook that blocks gh pr create on a branch that
+# conflicts with origin/main. Being behind main alone is fine: PRs are
+# squash-merged.
 
 SCRIPT="hooks/pre-tool-use/rebase-before-pr.sh"
 HOOKS_JSON="hooks/hooks.json"
@@ -139,11 +141,49 @@ trap 'rm -rf "$TMPDIR_A" "$BARE_A" "$TMPDIR_B" "$BARE_B" "$TMPDIR_C" "$BARE_C"' 
     git checkout -q feat/stale 2>/dev/null
 ) 2>/dev/null
 
-check_criterion 'case (c): gh pr create on stale branch exits 2' \
-    "cd '$TMPDIR_C' && echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr create --title x --body y\"}}' | bash '$HOOK_ABS' 2>/dev/null; [ \$? -eq 2 ]"
+check_criterion 'case (c): gh pr create on a branch behind main without conflicts exits 0' \
+    "cd '$TMPDIR_C' && echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr create --title x --body y\"}}' | bash '$HOOK_ABS'; [ \$? -eq 0 ]"
 
-check_criterion 'case (c): stderr contains rebase origin/main' \
-    "cd '$TMPDIR_C' && echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr create --title x --body y\"}}' | bash '$HOOK_ABS' 2>&1 1>/dev/null | grep -q 'rebase origin/main'"
+# Case (d): gh pr create on a branch whose change conflicts with origin/main → exit 2
+TMPDIR_D="$(mktemp -d)"
+BARE_D="$(mktemp -d)"
+trap 'rm -rf "$TMPDIR_A" "$BARE_A" "$TMPDIR_B" "$BARE_B" "$TMPDIR_C" "$BARE_C" "$TMPDIR_D" "$BARE_D"' EXIT
+
+(
+    cd "$BARE_D"
+    git init --bare -q
+    git symbolic-ref HEAD refs/heads/main
+) 2>/dev/null
+
+(
+    cd "$TMPDIR_D"
+    git init -q
+    git checkout -q -b main 2>/dev/null || true
+    git config user.email "test@test.com"
+    git config user.name "Test"
+    git remote add origin "$BARE_D"
+    echo base > shared.txt
+    git add shared.txt
+    git commit -q -m "init"
+    git push -q origin main 2>/dev/null
+    git checkout -q -b feat/conflicting 2>/dev/null
+    echo branch > shared.txt
+    git commit -q -am "branch change"
+    git checkout -q main 2>/dev/null
+    echo main > shared.txt
+    git commit -q -am "main change"
+    git push -q origin main 2>/dev/null
+    git checkout -q feat/conflicting 2>/dev/null
+) 2>/dev/null
+
+check_criterion 'case (d): gh pr create on a conflicting branch exits 2' \
+    "cd '$TMPDIR_D' && echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr create --title x --body y\"}}' | bash '$HOOK_ABS' 2>/dev/null; [ \$? -eq 2 ]"
+
+check_criterion 'case (d): stderr names the conflicting file' \
+    "cd '$TMPDIR_D' && echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr create --title x --body y\"}}' | bash '$HOOK_ABS' 2>&1 1>/dev/null | grep -q 'shared.txt'"
+
+check_criterion 'case (d): the hook leaves the branch and working tree untouched' \
+    "cd '$TMPDIR_D' && [ \"\$(git branch --show-current)\" = feat/conflicting ] && [ -z \"\$(git status --porcelain)\" ] && [ \"\$(cat shared.txt)\" = branch ]"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

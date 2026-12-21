@@ -110,7 +110,7 @@ Hooks stop the mistakes that prose rules do not:
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
-| rebase before PR | `gh pr create` on a branch behind `origin/main` is refused |
+| rebase before PR | `gh pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
 
 ### Context management
@@ -124,7 +124,8 @@ Subagents keep verbose output out of the main session:
 - **tile-researcher** — the same for a tile: reads the module contract
   and the existing tiles, drafts the tile PRD.
 - **issue-slicer** — breaks a PRD into slices and files them.
-- **pr-creator** — rebases, pushes and opens the pull request.
+- **pr-creator** — checks for conflicts with main, pushes and opens the
+  pull request; it never rebases or force-pushes.
 - **pr-reviewer** — reviews a pull request and returns a verdict.
 - **test-runner** — runs `just test`, returns only the failures.
 - **lint-checker** — runs `just lint`, returns only the failures.
