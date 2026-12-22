@@ -113,6 +113,14 @@ All build / lint / test invocations go through `just` recipes —
 never call the underlying toolchain (cargo, npm, sqlx, helm, ...)
 directly. `just --list` shows the recipes of the repo.
 
+Test runs go through the test-runner agent only, and lint runs through
+the lint-checker agent or the post-edit hook. **Never poll or loop
+waiting on a test run**: no background runs, no `sleep`, no `until` or
+`while` loops, no watching an output file. test-runner runs in the
+foreground and returns when the run ends or times out. If it reports a
+timeout, do not start the same run again: narrow the scope, or stop and
+report it.
+
 In a variant repo, never edit anything under `skali/` (the skali
 submodule). If the issue seems to need a change there, stop and
 report it — that is a change in the skali repo, not in the variant.
@@ -138,10 +146,36 @@ Branch shape depends on whether a `prd-slug` was passed:
 
 For each checkbox in `## Acceptance criteria`, in order:
 
-**RED** — Write ONE test that exercises the criterion through the
-public interface. Run the test suite:
+**Test scope** — a full `just test` takes minutes, so every run inside
+this loop is scoped. Give test-runner the narrowest scope that covers
+the code changed this cycle:
 
-> Use the test-runner agent to run the test suite
+- **Target** — the tile or crate the test lives in. A file under
+  `tiles/<id>/` gives the target `<id>`; a file under
+  `backend/crates/<name>/` gives the target `<name>`. If the cycle
+  changed more than one tile or crate, leave the target out.
+- **`--rust` or `--frontend`** — add one of them when only that side
+  changed this cycle. Leave both out when both sides changed.
+- **`--no-variants`** — add it, unless the change touches `variants/`,
+  `skali.just`, `scripts/` or a tile's migrations.
+
+Examples:
+
+> Use the test-runner agent with scope `hello --rust --no-variants`
+
+> Use the test-runner agent with scope `auth --no-variants`
+
+> Use the test-runner agent with scope `hello --frontend`
+
+The first line of the result, `Scope: ...`, says what really ran. In a
+repo with an older `test` recipe test-runner ignores the scope and runs
+the full suite; that is fine, carry on. If the result says the target is
+unknown, pick the right target from the list in the message.
+
+**RED** — Write ONE test that exercises the criterion through the
+public interface. Run the tests with this cycle's scope:
+
+> Use the test-runner agent with scope `<target> <flags>`
 
 The new test MUST fail. If it passes, the test is wrong — either
 coupled to existing behaviour or not actually exercising the
@@ -153,8 +187,9 @@ criterion describes. The post-edit lint hook runs the lint recipe
 automatically after each edit; fix any lint failures before
 continuing.
 
-Run the test-runner agent again. All tests must pass — the new one
-plus every previously passing test.
+Run the test-runner agent again with this cycle's scope. Every test in
+the scope must pass — the new one plus every previously passing test.
+The full suite runs once, in Step 7.
 
 **COMMIT** — One commit per RED→GREEN cycle, Conventional Commit
 format:
@@ -173,8 +208,8 @@ clear chance to deepen a module you just introduced. Rules:
 - Refactor target: **only** code changed in this cycle's GREEN step.
 - Adjacent code is off-limits, even if it looks refactor-worthy.
 - Never refactor while RED — all tests must be green first.
-- Run the test-runner agent after each refactor step; tests must
-  stay green.
+- Run the test-runner agent with this cycle's scope after each
+  refactor step; tests must stay green.
 - Commit as a separate `refactor(<scope>): <summary>` after the
   RED→GREEN commit.
 
@@ -222,10 +257,26 @@ confirmed not needed.
 
 ### Step 7 — Final verification
 
+Run the full suite once, with no scope, and lint:
+
 > Use the test-runner agent to run the test suite
 > Use the lint-checker agent to run lint
 
 Both must pass clean before opening the PR.
+
+Check whether the branch touches the recipes or their scripts:
+
+```
+git diff --name-only main
+```
+
+If any changed file is `skali.just`, a `justfile`, or under `scripts/`,
+also run the selftest once:
+
+> Use the test-runner agent to run the selftest
+
+It must pass, or report that the repo has no `selftest` recipe. For
+every other change, do not run the selftest: CI runs it.
 
 ### Step 8 — Open the PR (squash-merge)
 

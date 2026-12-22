@@ -127,9 +127,34 @@ Subagents keep verbose output out of the main session:
 - **pr-creator** — checks for conflicts with main, pushes and opens the
   pull request; it never rebases or force-pushes.
 - **pr-reviewer** — reviews a pull request and returns a verdict.
-- **test-runner** — runs `just test`, returns only the failures.
-- **lint-checker** — runs `just lint`, returns only the failures.
+- **test-runner** — runs `just test`, returns only the failures. It
+  takes an optional scope and always runs in the foreground with a
+  10-minute limit; it never polls.
+- **lint-checker** — runs `just lint`, returns only the failures, with
+  the same 10-minute limit.
 - **ci-monitor** — watches a GitHub Actions run, returns only failures.
+
+#### Scoped test runs
+
+A full `just test` in a skali repo takes minutes, so issue-runner
+scopes every test run inside a red-green-refactor cycle and runs the
+full suite once, before the pull request:
+
+| When | Call | Command |
+|---|---|---|
+| RED / GREEN / REFACTOR, Rust change in tile `hello` | test-runner with scope `hello --rust --no-variants` | `just test hello --rust --no-variants` |
+| RED / GREEN / REFACTOR, both sides of crate `auth` | test-runner with scope `auth --no-variants` | `just test auth --no-variants` |
+| the cycle touches `variants/`, `skali.just`, `scripts/` or a tile's migrations | the same, without `--no-variants` | `just test hello --rust` |
+| final verification | test-runner with no scope | `just test` |
+| final verification, when `skali.just`, a `justfile` or `scripts/` changed | test-runner, selftest | `just selftest` |
+
+The target comes from the path: `tiles/<id>/` gives `<id>`,
+`backend/crates/<name>/` gives `<name>`. The first line of every result
+is `Scope: <what ran>`.
+
+In a repo whose `test` recipe takes no arguments (an older skali),
+test-runner runs plain `just test` and says that the scope was ignored.
+In a repo without a `selftest` recipe it skips the selftest and says so.
 
 ---
 

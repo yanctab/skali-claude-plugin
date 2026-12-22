@@ -30,10 +30,10 @@ get_frontmatter() {
 check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *)' \
     "get_frontmatter agents/pr-creator.md | grep -q '^tools: Bash(git \*), Bash(gh \*)$'"
 
-# ── test-runner: only just test is used ──────────────────────────────────────
+# ── test-runner: just test (plain or scoped), just selftest, just --dump ─────
 
-check_criterion 'agents/test-runner.md declares tools: Bash(just test)' \
-    "get_frontmatter agents/test-runner.md | grep -q '^tools: Bash(just test)$'"
+check_criterion 'agents/test-runner.md declares tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *)' \
+    "get_frontmatter agents/test-runner.md | grep -q '^tools: Bash(just test), Bash(just test \*), Bash(just selftest), Bash(just --dump \*)$'"
 
 # ── lint-checker: only just lint is used ─────────────────────────────────────
 
