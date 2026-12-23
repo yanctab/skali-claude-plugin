@@ -1,6 +1,6 @@
 {
   "name": "skali",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Workflow and guard rails for building skali platform and project repos with coding agents, via the just recipe contract",
   "author": {
     "name": "yanctab"
