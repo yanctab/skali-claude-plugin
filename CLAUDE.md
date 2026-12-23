@@ -48,6 +48,12 @@ installed by the project's own package manager (i.e. not `cargo add`,
   module API, the API client and the shared UI components.
 - Nothing in the skali repo may name a customer.
 
+## Frontend work
+
+Every change under `frontend/` or `tiles/*/frontend/` is designed with the
+`frontend-design:frontend-design` skill and built from kit components and
+theme role colours, never a hard-coded colour.
+
 ## Version Control
 
 - Always use GitHub

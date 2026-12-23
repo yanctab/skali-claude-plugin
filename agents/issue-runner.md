@@ -2,7 +2,7 @@
 name: issue-runner
 description: Implements a single non-PRD GitHub issue using test-driven red-green-refactor cycles. Invoked by /execute with an issue number or URL. Runs the full RED→GREEN loop per acceptance criterion, commits per cycle, and opens a squash-merge PR when every criterion is satisfied.
 model: sonnet
-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent
+tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent, Skill
 ---
 
 You implement a single GitHub issue using test-driven development.
@@ -142,6 +142,24 @@ Branch shape depends on whether a `prd-slug` was passed:
 - With `prd-slug` (loop-mode): `<type>/<prd-slug>/<slice-slug>`
 - Without `prd-slug` (standalone): `<type>/<slice-slug>`
 
+### Step 3a — Frontend design
+
+A frontend file is any file under `frontend/` or `tiles/*/frontend/`.
+Before the first edit to one in this run:
+
+1. Load the `frontend-design:frontend-design` skill with the Skill tool
+   and follow it. If it cannot be loaded, stop and report that the
+   frontend-design plugin is missing.
+2. Read the kit catalogue when it exists: `frontend/kit/README.md`, or
+   `skali/frontend/kit/README.md` in a variant repo.
+
+Build from kit components and theme role colours; never hard-code a
+colour. Where the skill and the kit disagree, the kit wins.
+
+The skill shapes the design of the GREEN code, not the tests. The
+acceptance criterion "Designed with the frontend-design skill; ..." gets
+no RED test of its own: check it against the diff in Step 7.
+
 ### Step 4 — Red-green loop, one criterion at a time
 
 For each checkbox in `## Acceptance criteria`, in order:
@@ -264,6 +282,9 @@ Run the full suite once, with no scope, and lint:
 
 Both must pass clean before opening the PR.
 
+If the run touched a frontend file, check that the diff uses only kit
+components and theme roles, with no hard-coded colour.
+
 Check whether the branch touches the recipes or their scripts:
 
 ```
@@ -288,6 +309,8 @@ The PR body must include:
 - `Closes #<issue-number>` so the slice issue auto-closes on merge.
 - A short paragraph per acceptance criterion summarising the
   RED→GREEN commit that satisfied it.
+- If the run touched a frontend file, the line: `Frontend designed with
+  the frontend-design skill.`
 
 ### Step 9 — Report
 

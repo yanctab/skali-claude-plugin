@@ -99,6 +99,13 @@ and a squash-merge pull request. Pass a `PRD:`-titled issue to run the
 dispatch loop over all its slices in dependency order (`--no-wait` skips
 the pause for each merge).
 
+### Frontend work
+
+Every change under `frontend/` or `tiles/*/frontend/` is designed with the
+`frontend-design:frontend-design` skill and built from skali's kit
+components and theme roles. PRDs and slices that touch UI say so, and
+issue-runner loads the skill before its first frontend edit.
+
 ### Guard rails
 
 Hooks stop the mistakes that prose rules do not:
@@ -164,6 +171,11 @@ In a repo without a `selftest` recipe it skips the selftest and says so.
 - [just](https://just.systems)
 - `gh` CLI, authenticated: `gh auth login`
 - `jq` (the hooks read their input with it)
+- The `frontend-design` plugin from the `claude-plugins-official`
+  marketplace. It is declared as a dependency in `plugin.json`, and
+  skali does not load without it. If it is not installed together with
+  skali, or if you load skali with `--plugin-dir`, install it yourself:
+  `claude plugin install frontend-design@claude-plugins-official`
 
 ---
 

@@ -74,6 +74,8 @@ Write the PRD using the template below. Rules:
 - Testing Decisions reflect the developer's module-test selection
 - Implementation Decisions incorporate any module corrections from
   the developer
+- Mark each piece of work that touches UI with
+  "Frontend: uses the frontend-design skill and the kit catalogue"
 
 <prd-template>
 
@@ -98,7 +100,8 @@ feature.
 
 A list of implementation decisions. Include:
 
-- Modules to build or modify
+- Modules to build or modify; for each one that touches UI, the line
+  "Frontend: uses the frontend-design skill and the kit catalogue"
 - Interfaces of those modules
 - Technical clarifications from the developer
 - Architectural decisions
