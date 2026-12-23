@@ -42,6 +42,9 @@ check_criterion "plugin.json author.name is yanctab" \
 check_criterion "plugin.json dependencies is a JSON array" \
     "jq -e \".dependencies | type == \\\"array\\\"\" $PLUGIN_JSON > /dev/null"
 
+check_criterion "plugin.json depends on frontend-design from claude-plugins-official" \
+    "jq -e '.dependencies | any(.name == \"frontend-design\" and .marketplace == \"claude-plugins-official\")' $PLUGIN_JSON > /dev/null"
+
 check_criterion "plugin.json engines.claudeCode is a non-empty string" \
     "[ -n \"\$(jq -r \".engines.claudeCode // empty\" $PLUGIN_JSON)\" ]"
 

@@ -124,6 +124,8 @@ Write the tile PRD using the template below. Rules:
 - No file paths, no code snippets anywhere in the PRD
 - Testing Decisions reflect the developer's test selection
 - The tile spec incorporates any corrections from the developer
+- Mark each piece of work that touches UI (every page, for a start) with
+  "Frontend: uses the frontend-design skill and the kit catalogue"
 
 <tile-prd-template>
 
@@ -191,7 +193,8 @@ Each setting: name, type, default, and what it controls. No secrets.
 ### Pages
 
 The tile's pages: what each shows and what the user can do there,
-including the settings page.
+including the settings page. End each page with the line:
+Frontend: uses the frontend-design skill and the kit catalogue
 
 ### MCP
 

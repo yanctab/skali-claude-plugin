@@ -144,6 +144,8 @@ not layer-by-layer implementation.
       not the implementation detail)
 - [ ] Criterion 2
 - [ ] Criterion 3
+- [ ] Designed with the frontend-design skill; uses only kit components
+      and theme roles.
 
 ## Blocked by
 
@@ -163,6 +165,10 @@ Or "None — can start immediately" if there are no blockers.
   - Change: one sentence describing the interface to expose
 
 </issue-template>
+
+Keep the "Designed with the frontend-design skill" criterion, verbatim,
+in every slice with a file under `frontend/` or `tiles/*/frontend/` in
+its Files list. Leave it out of every other slice.
 
 For each slice, write the body to a unique temp file and file the issue:
 

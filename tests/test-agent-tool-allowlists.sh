@@ -45,10 +45,10 @@ check_criterion 'agents/lint-checker.md declares tools: Bash(just lint)' \
 check_criterion 'agents/ci-monitor.md declares tools: Bash(gh *), Bash(sleep *)' \
     "get_frontmatter agents/ci-monitor.md | grep -q '^tools: Bash(gh \*), Bash(sleep \*)$'"
 
-# ── issue-runner: only gh issue view needed; just and pr delegated ────────────
+# ── issue-runner: only gh issue view needed; just and pr delegated; Skill loads frontend-design
 
-check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent' \
-    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(gh issue view \*), Agent$'"
+check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent, Skill' \
+    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(gh issue view \*), Agent, Skill$'"
 
 # ── prd-researcher: only gh issue create needed; exploration delegated ─────────
 
