@@ -91,6 +91,65 @@ for cmd in "${chained_allow_cases[@]}"; do
         "[ \"\$(hook_exit \"\$cmd\")\" -eq 0 ]"
 done
 
+# Values of options are not refs, and a + (force) refspec to main still is one
+check_criterion 'allow: -o value named main' \
+    "[ \"\$(hook_exit 'git push -o main origin feat/x')\" -eq 0 ]"
+check_criterion 'allow: --push-option value named main' \
+    "[ \"\$(hook_exit 'git push --push-option main origin feat/x')\" -eq 0 ]"
+check_criterion 'allow: --repo value named main' \
+    "[ \"\$(hook_exit 'git push --repo main feat/x')\" -eq 0 ]"
+check_criterion 'refused: push to main after an option value' \
+    "[ \"\$(hook_exit 'git push -o ci.skip origin main')\" -eq 2 ]"
+check_criterion 'refused: +main' \
+    "[ \"\$(hook_exit 'git push origin +main')\" -eq 2 ]"
+check_criterion 'refused: push to main behind git -c' \
+    "[ \"\$(hook_exit 'git -c push.default=current push origin main')\" -eq 2 ]"
+check_criterion 'refused: push to main over a continued line' \
+    "[ \"\$(hook_exit \$'git push \\\\\\n  origin main')\" -eq 2 ]"
+
+# A push that names no branch pushes the current one, so the answer depends on
+# the repo. Two throwaway repos: one on main, one on a feature branch.
+TMP_REPOS="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPOS"' EXIT
+for b in main feat; do
+    git init -q -b "$b" "$TMP_REPOS/on-$b"
+    git -C "$TMP_REPOS/on-$b" -c user.name=t -c user.email=t@example.com \
+        -c commit.gpgsign=false commit -q --allow-empty -m init
+done
+git -C "$TMP_REPOS/on-main" branch feat/old
+git -C "$TMP_REPOS/on-feat" branch main
+
+# check_in <repo> <expected exit code> <command>
+check_in() {
+    local got
+    got="$(jq -n --arg c "$3" --arg d "$TMP_REPOS/$1" '{cwd:$d,tool_input:{command:$c}}' \
+        | bash "$HOOK_ABS" >/dev/null 2>&1; echo $?)"
+    check_criterion "$1, exit $2: $3" "[ '$got' -eq '$2' ]"
+}
+
+check_in on-main 2 'git push'
+check_in on-main 2 'git push origin'
+check_in on-main 2 'git push -u origin HEAD'
+check_in on-main 2 'git push origin @'
+check_in on-main 2 'git push origin 2>&1 | tail -5'
+check_in on-main 2 'git push origin > /dev/null'
+check_in on-main 2 'git commit -m x && git push'
+check_in on-main 2 'git checkout README.md && git push'
+check_in on-main 2 'git checkout -- feat/old && git push'
+check_in on-main 0 'git push origin feat/x'
+check_in on-main 0 'git push origin HEAD:feat/x'
+check_in on-main 0 'git push origin --tags'
+check_in on-main 0 'git checkout -b feat/x && git push -u origin HEAD'
+check_in on-main 0 'git switch -c feat/x origin/main && git push'
+check_in on-main 0 'git switch feat/old && git push'
+check_in on-main 0 'cd ../on-feat && git push'
+check_in on-main 0 'git -C ../on-feat push'
+check_in on-feat 0 'git push'
+check_in on-feat 0 'git push -u origin HEAD'
+check_in on-feat 2 'git switch main && git push'
+check_in on-feat 2 'cd ../on-main && git push'
+check_in on-feat 2 'git -C ../on-main push'
+
 # Criterion 3: allow cases — exit 0 with no stdout
 
 # git push to a feature branch
