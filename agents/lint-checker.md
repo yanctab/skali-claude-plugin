@@ -12,9 +12,16 @@ the main context.
 
 ## Instructions
 
-1. Run `just lint 2>&1`
+1. Run `just lint` once, in the foreground, with the Bash `timeout`
+   parameter set to `600000` (10 minutes, the maximum).
 2. Capture the full output
 3. Analyse the output
+
+- Never set `run_in_background`.
+- Never poll an output file.
+- Never write `sleep`, `until` or `while` loops.
+- Never run the command a second time. Not after a failure, and not
+  after a timeout.
 
 If all checks pass, return exactly:
 ```
@@ -27,6 +34,13 @@ Lint failed:
 
 - <file:line>: <issue — one line>
 - <file:line>: <issue — one line>
+```
+
+If the run hits the timeout, return:
+```
+Lint run timed out after 10 minutes
+
+<the last 30 lines of output>
 ```
 
 Do not return passing check output.
