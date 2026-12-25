@@ -87,6 +87,12 @@ prd-researcher subagent, shows you a module sketch to confirm, then
 drafts and files the PRD. With a `.md` file it validates the required
 sections and files it directly.
 
+**`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
+organisation that owns the current repo: how many slices are done, and
+for each open slice whether it has an open pull request, is ready to
+start, or waits on another issue. A PRD is an issue whose title starts
+with `PRD:`.
+
 **`/skali:prd-to-issues <issue>`** breaks a PRD issue into
 implementation issues as vertical slices, each a narrow but complete
 path through every layer. You iterate on the breakdown; on approval each
@@ -239,6 +245,7 @@ Review each pull request and squash-merge it.
 | `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then write a PRD file and file it |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
+| `/skali:list-prds` | List the open PRDs in every repo of the current repo's GitHub organisation, with the status of their open slices |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue>` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:review-pr <pr>` | Review a pull request; returns `approved`, `needs-fix` or `halt` with findings |
