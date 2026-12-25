@@ -117,7 +117,8 @@ Test runs go through the test-runner agent only, and lint runs through
 the lint-checker agent or the post-edit hook. **Never poll or loop
 waiting on a test run**: no background runs, no `sleep`, no `until` or
 `while` loops, no watching an output file. test-runner runs in the
-foreground and returns when the run ends or times out. If it reports a
+foreground and returns when the run ends or times out, also when Claude
+Code moves its command to the background. If it reports a
 timeout, do not start the same run again: narrow the scope, or stop and
 report it.
 
@@ -282,6 +283,10 @@ Run the full suite once, with no scope, and lint:
 
 Both must pass clean before opening the PR.
 
+If the caller says that a check already passed on the current commit
+(`git rev-parse HEAD`, with a clean `git status`), use that result and do
+not run the check again.
+
 If the run touched a frontend file, check that the diff uses only kit
 components and theme roles, with no hard-coded colour.
 
@@ -319,5 +324,7 @@ Return to the orchestrator:
 - Issue number and title
 - Branch name
 - Commits made (one per cycle + any refactor / setup / doc commits)
-- Final test and lint status
+- Final test and lint status, with the commit each check ran on. If you
+  have to report before the PR is open, say which checks passed, which are
+  still running and which have not started.
 - PR URL

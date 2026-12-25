@@ -32,13 +32,13 @@ check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *)' \
 
 # ── test-runner: just test (plain or scoped), just selftest, just --dump ─────
 
-check_criterion 'agents/test-runner.md declares tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *)' \
-    "get_frontmatter agents/test-runner.md | grep -q '^tools: Bash(just test), Bash(just test \*), Bash(just selftest), Bash(just --dump \*)$'"
+check_criterion 'agents/test-runner.md declares tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *), wait-for-run.sh' \
+    "get_frontmatter agents/test-runner.md | grep -q '^tools: Bash(just test), Bash(just test \*), Bash(just selftest), Bash(just --dump \*), Bash(\${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-run.sh \*)$'"
 
 # ── lint-checker: only just lint is used ─────────────────────────────────────
 
-check_criterion 'agents/lint-checker.md declares tools: Bash(just lint)' \
-    "get_frontmatter agents/lint-checker.md | grep -q '^tools: Bash(just lint)$'"
+check_criterion 'agents/lint-checker.md declares tools: Bash(just lint), wait-for-run.sh' \
+    "get_frontmatter agents/lint-checker.md | grep -q '^tools: Bash(just lint), Bash(\${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-run.sh \*)$'"
 
 # ── ci-monitor: gh * and sleep * both exercised ───────────────────────────────
 

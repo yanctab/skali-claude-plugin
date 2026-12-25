@@ -3,7 +3,7 @@ name: test-runner
 description: Run project tests via just test and return only failures. Takes an optional scope (a tile id or crate, and the flags --rust, --frontend, --no-variants) to run part of the suite. Use proactively after any source file changes. Never run tests in the main context.
 model: haiku
 effort: low
-tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *)
+tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-run.sh *)
 ---
 
 You are a test execution specialist. Your only job is to run the tests
@@ -53,12 +53,33 @@ to `600000` (10 minutes, the maximum). Set it on every `just test` and
 `just selftest` call.
 
 - Never set `run_in_background`.
-- Never poll an output file.
+- Never poll an output file, except with the script in step 3.
 - Never write `sleep`, `until` or `while` loops.
 - Never run the command a second time. Not after a failure, and not
   after a timeout.
 
-### 3. Report
+### 3. Wait if the run was moved to the background
+
+If the result says `Command was moved to the background`, the run is still
+going and has not failed. **Do not end your turn and do not report yet:** a
+caller takes the end of your turn as the end of the run. Wait for it with
+the output file named in that result:
+
+```
+${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-run.sh <output file>
+```
+
+- `Still running`: call it again, up to 8 times in all. Then return the
+  timeout report, but with the time it really took, and say that the run
+  has not been stopped.
+- `Run ended: exited with code <n>`: the run is over and its output
+  follows. Code 0 means that it passed.
+- `Run ended: killed`: report that the run was stopped before it ended.
+
+If the caller asked for two runs, start the second only when the first has
+ended.
+
+### 4. Report
 
 The first line of every result is `Scope: <what ran>`:
 
