@@ -29,6 +29,24 @@ A run can take more than 10 minutes. Start it with
 `run_in_background: true` and wait for the notification that it ended. Do
 not poll it, and do not start it a second time.
 
+## When the test database does not fit
+
+The recipe stops with `the test database does not fit the new content`
+when the database has a migration that the new content cannot start on.
+Then:
+
+1. Show every line that names a migration, as the recipe printed it, and
+   say that recreating the database deletes all test data.
+2. Then ask the developer whether the test database may be deleted.
+3. Only after a yes, run the recipe again with the same numbers and the
+   flag that recreates the database, in the same way:
+
+```
+just try --recreate-database <numbers>
+```
+
+After a no, or without an answer, stop: `test` was left as it was.
+
 ## Report
 
 - When it worked, end with the address the recipe printed, and say what

@@ -37,6 +37,13 @@ check_criterion "the run ends with the address" \
 check_criterion "a failed run ends with what failed and where to look" \
     "says 'what failed and where to look'"
 
+check_criterion "a database that does not fit: the skill shows which migrations" \
+    "says 'the test database does not fit' && says 'every line that names a migration'"
+check_criterion "a database that does not fit: the skill asks the developer" \
+    "says 'ask the developer whether the test database may be deleted'"
+check_criterion "the flag that recreates the database is run only after a yes" \
+    "says 'Only after a yes, run' && grep -qxF 'just try --recreate-database <numbers>' $SKILL"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All try tests passed."
