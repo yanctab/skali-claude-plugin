@@ -60,6 +60,7 @@ For each slice in topological order:
    - The `prd-slug` derived from the PRD title
 2. Capture the PR URL from the `issue-runner` report.
 3. If `issue-runner` rejects the slice (e.g. already implemented), record it as skipped and continue.
+4. If `issue-runner` returns without a PR URL because a check was still running, dispatch it once more to finish the slice. Pass on the branch, the commit, and which checks passed on that commit, are still running or have not started, so that it does not run a passed check again.
 
 ## Step 5 — Pause for merge
 
