@@ -34,6 +34,9 @@ just release    tag and trigger the release pipeline
 just new-tile   create a new tile folder
 ```
 
+A repo with a test environment (today skali itself) also has `just try`,
+which `/skali:try` runs.
+
 `just --list` shows what a repo has. What is behind a recipe is the
 repo's concern; the plugin only calls recipes, so the same workflow works
 in skali itself and in every variant repo, and CI uses the same interface
@@ -104,6 +107,17 @@ acceptance criterion, the minimum code to pass it, a commit per cycle,
 and a squash-merge pull request. Pass a `PRD:`-titled issue to run the
 dispatch loop over all its slices in dependency order (`--no-wait` skips
 the pause for each merge).
+
+**`/skali:try [numbers]`** puts pull requests into the test environment,
+to use them before they are merged. It runs `just try <numbers>`, which
+makes the branch `test` the latest `main` plus those pull requests, builds
+the images and waits until they are deployed; without a number `test` goes
+back to plain `main`. It ends with the address, or with what failed and
+where to look. When the test database does not fit the new content, it
+shows which migrations and asks; only after a yes does it run the recipe
+with `--recreate-database`, which deletes the test data. It reports a
+conflict or a pull request from a fork and leaves it to you. In a repo
+without the recipe `try` it says so and stops. Only you can start it.
 
 ### Frontend work
 
@@ -237,6 +251,13 @@ first commit to you, because the hooks refuse commits on main.
 
 Review each pull request and squash-merge it.
 
+To use a change before you merge it, in a repo with the recipe `try`:
+
+```
+/skali:try 487 490    # main plus these two pull requests
+/skali:try            # back to plain main
+```
+
 ---
 
 ## Commands reference
@@ -250,6 +271,7 @@ Review each pull request and squash-merge it.
 | `/skali:list-prds` | List the open PRDs in every repo of the current repo's GitHub organisation, with the status of their open slices |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue>` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
+| `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
 | `/skali:review-pr <pr>` | Review a pull request; returns `approved`, `needs-fix` or `halt` with findings |
 | `/skali:commit` | Stage changes and create a conventional commit with approval |
 | `/skali:pr-creator` | Push the current branch and open a pull request |
