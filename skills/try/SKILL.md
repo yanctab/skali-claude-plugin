@@ -47,6 +47,14 @@ just try --recreate-database <numbers>
 
 After a no, or without an answer, stop: `test` was left as it was.
 
+## What you never decide
+
+- Never add `--recreate-database` by yourself. Only a yes to the question
+  above does, and only for that one run: it does not carry over to a later
+  one.
+- Never add, drop, replace or reorder a pull request by yourself, also not
+  to get past an error.
+
 ## Report
 
 - When it worked, end with the address the recipe printed, and say what

@@ -44,6 +44,13 @@ check_criterion "a database that does not fit: the skill asks the developer" \
 check_criterion "the flag that recreates the database is run only after a yes" \
     "says 'Only after a yes, run' && grep -qxF 'just try --recreate-database <numbers>' $SKILL"
 
+check_criterion "the skill never picks the flag by itself" \
+    "says 'Never add \`--recreate-database\` by yourself'"
+check_criterion "the skill never picks another pull request by itself" \
+    "says 'Never add, drop, replace or reorder a pull request by yourself'"
+check_criterion "the command may only be run by the developer" \
+    "grep -qx 'disable-model-invocation: true' $COMMAND"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All try tests passed."
