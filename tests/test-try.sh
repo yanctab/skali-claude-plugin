@@ -65,6 +65,11 @@ for f in $SKILL $COMMAND; do
         "grep '^allowed-tools:' $f | grep -qF 'Bash(just --show try)'"
 done
 
+check_criterion "the README describes the skill and names the recipe" \
+    "grep -qF '**\`/skali:try [numbers]\`**' README.md && grep -qF '\`just try\`' README.md"
+check_criterion "the README lists the command" \
+    "grep -qF '| \`/skali:try [numbers]\` |' README.md"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All try tests passed."
