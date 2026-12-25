@@ -56,6 +56,15 @@ check_criterion "a conflict or a refused fork is reported as the recipe says it"
 check_criterion "the skill does not try to solve them" \
     "says 'do not try to solve it'"
 
+check_criterion "the skill looks for the recipe first" \
+    "grep -qxF 'just --show try' $SKILL"
+check_criterion "in a repo without the recipe the skill says so and stops" \
+    "says 'say that this repo has no recipe \`try\`, and stop'"
+for f in $SKILL $COMMAND; do
+    check_criterion "$f allows looking for the recipe" \
+        "grep '^allowed-tools:' $f | grep -qF 'Bash(just --show try)'"
+done
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All try tests passed."

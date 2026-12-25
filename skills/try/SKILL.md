@@ -4,7 +4,7 @@ description: Put pull requests into the test environment with just try, or go ba
 model: sonnet
 effort: low
 disable-model-invocation: true
-allowed-tools: Bash(just try), Bash(just try *)
+allowed-tools: Bash(just --show try), Bash(just try), Bash(just try *)
 ---
 
 # Try
@@ -12,6 +12,16 @@ allowed-tools: Bash(just try), Bash(just try *)
 The recipe `try` does the work: it makes the branch `test` the latest
 `main` plus the pull requests named, builds the images and waits for the
 test environment. This skill runs it and reports.
+
+## First, look for the recipe
+
+```
+just --show try
+```
+
+If it fails, say that this repo has no recipe `try`, and stop. Show the
+error if it is about something else than a missing recipe. Do not do the
+recipe's work in another way.
 
 ## Run
 
