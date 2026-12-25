@@ -51,6 +51,11 @@ check_criterion "the skill never picks another pull request by itself" \
 check_criterion "the command may only be run by the developer" \
     "grep -qx 'disable-model-invocation: true' $COMMAND"
 
+check_criterion "a conflict or a refused fork is reported as the recipe says it" \
+    "says 'A conflict or a refused pull request from a fork is reported as the recipe says it'"
+check_criterion "the skill does not try to solve them" \
+    "says 'do not try to solve it'"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All try tests passed."
