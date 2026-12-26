@@ -20,14 +20,14 @@ while IFS= read -r f; do
         echo "FAIL syntax $f"
         errors=$((errors + 1))
     fi
-done < <(find hooks scripts tests -name '*.sh' -type f | sort)
+done < <(find hooks scripts tests -name '*.sh' -type f | sort; find bin -type f | sort)
 
 while IFS= read -r f; do
     if [[ ! -x "$f" ]]; then
         echo "FAIL not executable $f"
         errors=$((errors + 1))
     fi
-done < <(find hooks scripts -name '*.sh' -type f | sort)
+done < <(find hooks scripts -name '*.sh' -type f | sort; find bin -type f | sort)
 
 if [[ $errors -ne 0 ]]; then
     echo "$errors lint problem(s)."

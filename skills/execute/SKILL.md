@@ -50,6 +50,16 @@ gh issue view <num-or-url> --json title --jq .title
      is never pointed at planning work directly in single-slice mode).
    - Create a branch, run the red-green-[refactor] loop per acceptance
      criterion, commit per cycle, and open a squash-merge PR.
+   - Load the `frontend-design:frontend-design` skill itself before its
+     first frontend edit. Frontend work is no reason to do the issue in
+     this session.
+
+   Do an issue in this session only when it does not end in a pull
+   request, for example a prototype the developer chooses from.
+
+   If the agent stops before the pull request is open, finish its branch
+   with the same agents: `test-runner` for tests, `lint-checker` for lint
+   and `pr-creator` for the pull request.
 
 3. If the agent rejects the issue as a PRD, relay its message to the
    developer (suggesting `/prd-to-issues` on the PRD) and stop.

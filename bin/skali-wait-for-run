@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Waits for a command that Claude Code moved to the background.
-#   wait-for-run.sh <output file>
+#   skali-wait-for-run <output file>
+#
+# It is in bin/, which Claude Code puts on the PATH: agents that had to write
+# its path often put the folder of the repo they worked in before it.
 #
 # Claude Code moves a background subagent's command to the background after
 # 3 minutes, whatever its timeout. An agent that then ends its turn looks

@@ -189,6 +189,10 @@ in `skali/`; its own rules are in `skali/AGENTS.md`.
   the code that makes it pass.
 - Never commit to main. Feature branch, pull request, squash merge.
 - Commit messages follow Conventional Commits.
+- With the skali plugin, use its agents: `skali:issue-runner` for an
+  issue, `skali:test-runner` for tests, `skali:lint-checker` for lint and
+  `skali:pr-creator` for a pull request. This also holds when you finish
+  work that an agent left behind.
 ```
 
 ### `CLAUDE.md`

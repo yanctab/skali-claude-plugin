@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # Test: an agent whose run was moved to the background waits for it inside
-# its turn (scripts/wait-for-run.sh) instead of reporting too early.
+# its turn (bin/skali-wait-for-run) instead of reporting too early.
 
-SCRIPT="scripts/wait-for-run.sh"
+SCRIPT="bin/skali-wait-for-run"
 ERRORS=0
 DIR="$(mktemp -d)"
 trap 'rm -rf "$DIR"' EXIT
@@ -42,8 +42,12 @@ check_criterion "one step is shorter than the 180 seconds after which it would b
 
 for agent in test-runner lint-checker; do
     check_criterion "$agent: waits with the script and does not end its turn" \
-        "grep -qF 'scripts/wait-for-run.sh <output file>' agents/$agent.md && grep -q 'Do not end your turn' agents/$agent.md"
+        "grep -qx 'skali-wait-for-run <output file>' agents/$agent.md && grep -q 'Do not end your turn' agents/$agent.md"
+    check_criterion "$agent: calls it by name, never by a path" \
+        "! grep -qE '/(skali-)?wait-for-run' agents/$agent.md"
 done
+check_criterion "the command can be run, as Claude Code finds it on the PATH" \
+    "[ -x $SCRIPT ]"
 check_criterion "issue-runner: does not repeat a check that passed on the same commit" \
     "grep -q 'already passed on the current commit' agents/issue-runner.md"
 check_criterion "loop-orchestrator: passes on which checks passed" \
