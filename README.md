@@ -102,6 +102,14 @@ your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It never
 implements or merges.
 
+**`/skali:tester [pull request]`** makes a session try finished work the way
+a person would: it runs that commit with a database of its own, opens the
+pages in a browser on a wide screen and a phone, runs the commands, and
+reports what works, what does not and what it could not test, with
+screenshots. It changes no code and writes nothing on GitHub. With
+`/skali:orchestrate`, keep one session as the tester; the orchestrating
+session sends it the pull requests that change something you can see or run.
+
 **`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
 organisation that owns the current repo: how many slices are done, and
 for each open slice whether it has an open pull request, is ready to
@@ -431,6 +439,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
 | `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
+| `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs in every repo of the current repo's GitHub organisation, with the status of their open slices |
