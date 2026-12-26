@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # refuse-commit-on-main.sh
-# Refuses git commit when the current branch is main or master.
+# Refuses git commit when the branch it commits to is main or master: the
+# branch of the folder that the commit runs in, after an earlier cd or
+# git switch in the command and with git's own -C.
 # Silent on allow. Writes a one-line refusal to stderr and exits 2 on deny.
 #
 # Hook event: PreToolUse
@@ -14,22 +16,19 @@ payload="$(cat)"
 # Extract tool_input.command; empty string if absent
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // ""')"
 
-# Only gate on git commit invocations
-if ! printf '%s' "$command" | grep -qE '^(env[[:space:]]+[^=]+=\S+[[:space:]]+)*git(\s+-C\s+\S+)?\s+commit(\s|$)'; then
-    exit 0
-fi
+# The directory the command starts in
+start_dir="$(printf '%s' "$payload" | jq -r '.cwd // ""')"
 
-# Not inside a git work tree — allow
-if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-    exit 0
-fi
+# shellcheck source=lib/git-push.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/git-push.sh"
+find_git_commits "$command" "${start_dir:-$PWD}"
 
-branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-
-if [[ "$branch" == "main" || "$branch" == "master" ]]; then
-    echo "Refused: cannot commit directly to '$branch'. Create a feature branch first:" >&2
-    echo "  git checkout -b <your-slice-branch>" >&2
-    exit 2
-fi
+for branch in "${GIT_COMMIT_BRANCHES[@]+"${GIT_COMMIT_BRANCHES[@]}"}"; do
+    if [[ "$branch" == "main" || "$branch" == "master" ]]; then
+        echo "Refused: cannot commit directly to '$branch'. Create a feature branch first:" >&2
+        echo "  git checkout -b <your-slice-branch>" >&2
+        exit 2
+    fi
+done
 
 exit 0

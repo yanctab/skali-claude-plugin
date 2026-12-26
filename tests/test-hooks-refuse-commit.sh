@@ -95,6 +95,33 @@ trap 'rm -rf "$TMPDIR_TEST" "$TMPDIR_NOGIT"' EXIT
 check_criterion 'outside git work tree exits 0' \
     "cd '$TMPDIR_NOGIT' && echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git commit -m x\"}}' | bash '$HOOK_ABS'; [ \$? -eq 0 ]"
 
+# The branch is the one of the folder that the commit runs in
+REPO="$TMPDIR_NOGIT/repo"
+TREE="$TMPDIR_NOGIT/tree"
+git init -q -b main "$REPO"
+git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+git -C "$REPO" worktree add -q -b feat/x "$TREE"
+
+# hook <start dir> <command>: the hook's exit code
+hook() {
+    jq -n --arg cwd "$1" --arg c "$2" '{cwd: $cwd, tool_input: {command: $c}}' |
+        (cd "$1" && bash "$HOOK_ABS") 2> /dev/null
+    echo $?
+}
+allowed() { check_criterion "allowed: $1" "[ \"\$(hook '$2' '$3')\" = 0 ]"; }
+refused() { check_criterion "refused: $1" "[ \"\$(hook '$2' '$3')\" = 2 ]"; }
+
+allowed "git -C a worktree on a feature branch, from main" "$REPO" "git -C $TREE commit -m x"
+allowed "cd to that worktree first" "$REPO" "cd $TREE && git add -A && git commit -m x"
+allowed "a new branch in the same command" "$REPO" "git switch -c feat/y && git commit -m x"
+allowed "a folder that the command makes itself" "$REPO" "git worktree add -b feat/z $TREE-2 && cd $TREE-2 && git commit -m x"
+allowed "a folder in a variable" "$REPO" "git -C \$W commit -m x"
+allowed "another git command with the word commit" "$REPO" "git log --grep commit"
+refused "git -C main, from a feature branch" "$TREE" "git -C $REPO commit -m x"
+refused "cd to main first" "$TREE" "cd $REPO && git commit -m x"
+refused "a commit after another command" "$REPO" "git add -A && git commit -m x"
+refused "a commit with git options" "$REPO" "git -c user.name=t commit -m x"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All hooks-refuse-commit tests passed."
