@@ -80,6 +80,15 @@ Above it, say what changed. Below it, list the pull requests to merge,
 with links, and the other things only the developer can do. When a
 session is free, suggest its next PRD and ask.
 
+**A session for testing.** When one of the sessions is the tester, ask it to
+run `skali:tester` on each pull request that changes a page, a command or
+the deployment, before the developer merges it. Send one pull request at a
+time, the one that others wait for first, and say whether the local
+cluster is free. Give the developer its verdict together with the link,
+and send faults to the session that wrote the code. Do not hold a merge
+back for it: say that the test is not done, and let the developer choose.
+The tester gets no PRD.
+
 - A PRD whose slices are all closed can be closed: ask the developer.
 - A PRD with only a check by hand left: suggest moving that check to the
   PRD for checks by hand, if the repo has one, and closing the PRD.
