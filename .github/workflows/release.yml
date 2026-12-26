@@ -4,6 +4,10 @@ on:
   push:
     tags: ['v*']
 
+# read only; the release job says itself what else it may do
+permissions:
+  contents: read
+
 jobs:
   release:
     runs-on: ubuntu-latest

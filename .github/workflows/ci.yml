@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [main]
 
+# the job only reads
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
