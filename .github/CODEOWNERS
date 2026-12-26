@@ -1,0 +1,5 @@
+# Changes here need the maintainer: the workflows and this list (.github/),
+# the hooks that run on developers' machines, and the setup script.
+/.github/ @manszigher
+/hooks/ @manszigher
+/scripts/setup.sh @manszigher

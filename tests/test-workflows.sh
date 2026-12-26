@@ -30,6 +30,9 @@ check_criterion "every workflow has read access only by default" \
 check_criterion "only the release job may write, and says so itself" \
     "[ \"\$(grep -h ': write' .github/workflows/*.yml | xargs)\" = 'contents: write' ] && awk '/^  release:/ {job=1} job && /^      contents: write/ {found=1} END {exit !found}' .github/workflows/release.yml"
 
+check_criterion "the owners list names the maintainer for the workflows, the hooks, the setup and itself" \
+    "( for path in /.github/ /hooks/ /scripts/setup.sh; do grep -qxF \"\$path @manszigher\" .github/CODEOWNERS || exit 1; done )"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All workflow tests passed."
