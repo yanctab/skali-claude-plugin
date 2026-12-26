@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # git-push.sh
-# Finds the git push invocations in a Bash tool command, for hooks that
-# gate on a push. Source it; it defines functions and runs nothing.
+# Finds the git push or git commit invocations in a Bash tool command, for
+# hooks that gate on them. Source it; it defines functions and runs nothing.
 #
 #   find_git_pushes "<command>" ["<start dir>"]
+#   find_git_commits "<command>" ["<start dir>"]
 #
-# Sets two arrays with one entry per git push in the command:
+# find_git_commits sets GIT_COMMIT_BRANCHES in the same way as below, with one
+# difference: when a folder cannot be found, because it is in a variable or an
+# earlier part of the command makes it, the branch is unknown and left empty.
+# A commit can be undone, so a hook need not guess; a push stays strict.
+#
+# find_git_pushes sets# two arrays with one entry per git push in the command:
 #
 #   GIT_PUSH_ARGS      the words after "push", up to the end of that simple
 #                      command. A push with no arguments gives an empty entry,
@@ -23,15 +29,21 @@
 # splits there too.
 
 # Prints the directory reached from $1 by going to $2. Prints $1 when that
-# directory can't be found, e.g. because $2 holds a variable.
+# directory can't be found, e.g. because $2 holds a variable; with $3 "unknown"
+# it prints nothing then. An empty $1 is a directory that is not known.
 _git_push_enter_dir() {
-    local from="$1" to="$2"
+    local from="$1" to="$2" fallback="$1"
+    [[ "${3:-}" != unknown ]] || fallback=""
     to="${to//[\"\']/}"
     # shellcheck disable=SC2088  # a literal ~ in the command text
     if [[ "$to" == '~' || "$to" == '~/'* ]]; then
         to="$HOME${to:1}"
     fi
-    (cd "$from" 2>/dev/null && CDPATH='' cd -- "$to" 2>/dev/null && pwd) || printf '%s\n' "$from"
+    if [[ -z "$from" ]]; then
+        [[ "$to" == /* ]] || return 0
+        from=/
+    fi
+    (cd "$from" 2>/dev/null && CDPATH='' cd -- "$to" 2>/dev/null && pwd) || printf '%s\n' "$fallback"
 }
 
 # Prints the branch that git switch/checkout with the words $2 changes to in
@@ -62,7 +74,21 @@ _git_push_switched_branch() {
 }
 
 find_git_pushes() {
-    local segments="$1" dir="${2:-$PWD}" switched="" op segment git_dir args branch
+    _find_git push strict "$@"
+    GIT_PUSH_ARGS=("${_GIT_ARGS[@]+"${_GIT_ARGS[@]}"}")
+    GIT_PUSH_BRANCHES=("${_GIT_BRANCHES[@]+"${_GIT_BRANCHES[@]}"}")
+}
+
+find_git_commits() {
+    _find_git commit unknown "$@"
+    # shellcheck disable=SC2034  # read by the hook that sources this file
+    GIT_COMMIT_BRANCHES=("${_GIT_BRANCHES[@]+"${_GIT_BRANCHES[@]}"}")
+}
+
+# _find_git <push|commit> <strict|unknown> "<command>" ["<start dir>"]
+_find_git() {
+    local verb="$1" missing="$2"
+    local segments="$3" dir="${4:-$PWD}" switched="" op segment git_dir args branch
 
     # Join lines continued with a backslash, then split
     segments="${segments//\\$'\n'/ }"
@@ -72,18 +98,18 @@ find_git_pushes() {
 
     # A git command, optionally behind env, VAR=value assignments and with
     # git's own -C <dir> and -c <name>=<value> options
-    local git_re='^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git(([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*)[[:space:]]+(push|switch|checkout)([[:space:]]|$)'
+    local git_re='^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git(([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*)[[:space:]]+('"$verb"'|switch|checkout)([[:space:]]|$)'
     local dir_re='[[:space:]]-C[[:space:]]+([^[:space:]]+)'
     local cd_re='^cd[[:space:]]+(.*[^[:space:])}])'
 
-    GIT_PUSH_ARGS=()
-    GIT_PUSH_BRANCHES=()
+    _GIT_ARGS=()
+    _GIT_BRANCHES=()
     while IFS= read -r segment; do
         # Drop leading whitespace, subshell/group openers and shell keywords
         segment="$(printf '%s' "$segment" | sed -E 's/^([[:space:]]|[({!]|(then|do|else|exec|command)[[:space:]])*//')"
 
         if [[ "$segment" =~ $cd_re ]]; then
-            dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}")"
+            dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}" "$missing")"
             continue
         fi
         if [[ ! "$segment" =~ $git_re ]]; then
@@ -94,13 +120,16 @@ find_git_pushes() {
         op="${BASH_REMATCH[5]}"
         git_dir="$dir"
         if [[ "${BASH_REMATCH[3]}" =~ $dir_re ]]; then
-            git_dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}")"
+            git_dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}" "$missing")"
         fi
 
-        if [[ "$op" == push ]]; then
-            branch="${switched:-$(git -C "$git_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)}"
-            GIT_PUSH_ARGS+=("$args")
-            GIT_PUSH_BRANCHES+=("$branch")
+        if [[ "$op" == "$verb" ]]; then
+            branch="$switched"
+            if [[ -z "$branch" && -n "$git_dir" ]]; then
+                branch="$(git -C "$git_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+            fi
+            _GIT_ARGS+=("$args")
+            _GIT_BRANCHES+=("$branch")
         else
             branch="$(_git_push_switched_branch "$git_dir" "$args")"
             switched="${branch:-$switched}"
