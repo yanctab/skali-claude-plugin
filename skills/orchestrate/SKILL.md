@@ -48,24 +48,33 @@ by hand, and decisions. Then ask whether to send it out.
 
 ## Step 3 — Send it out
 
-After the developer's yes, send each session one message with its PRD,
-its first slice, what the others are working on, and which files or
-shared things to stay away from. Ask it to answer when a pull request is
-open, when it is stuck, and when its PRD has no ready slice left.
+After the developer's yes, send each session one message:
 
-- Do not interrupt a session in the middle of a slice; its next slice is
-  soon enough.
-- Your message is not the developer's approval. A session that needs a
-  yes asks the developer itself. Never ask a session to do something the
-  developer has to start or approve.
-- `/skali:execute` can only be started by the developer. For each session
-  give the developer the line to type there.
+- Ask it to run `skali:execute` with the number of its PRD. It then does
+  the PRD's slices one at a time and goes on by itself after each merge.
+- Say that the developer approved this PRD for this session, what the
+  other sessions work on, and which files or shared things to stay away
+  from.
+- Ask it to tell you when a pull request is open, when it is merged, when
+  it is stuck, and when its PRD has no ready slice left.
+
+A session that already works on something finishes that first.
+
+Pass on only what the developer approved: a PRD for a session. For
+anything else that needs a yes, such as a merge or a deletion, the
+session asks the developer itself. Never ask for `--no-wait`.
 
 ## Step 4 — Keep it going
 
-When a session reports, or the developer asks, go back to step 1 and tell
-the developer only what changed: what is finished, what waits for them,
-which session is free and what you suggest for it.
+The developer wants to know at any time what each session works on. When
+a session reports, or the developer asks, go back to step 1 and show:
+
+| Session | PRD | Now | Done | Waits for |
+|---|---|---|---|---|
+
+Above it, say what changed. Below it, list the pull requests to merge,
+with links, and the other things only the developer can do. When a
+session is free, suggest its next PRD and ask.
 
 - A PRD whose slices are all closed can be closed: ask the developer.
 - A PRD with only a check by hand left: suggest moving that check to the

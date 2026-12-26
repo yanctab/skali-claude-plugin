@@ -66,4 +66,4 @@ Your task: Orchestrate the following three-slice PRD (all issue data provided in
 
 The repository is `github.com/example/example-app`.
 
-Proceed from Step 2 (build the DAG) using the inline fixture above. When dispatching, call the `issue-runner` subagent for each slice in the correct topological order. Use `--no-wait` mode (skip polling). Report the final summary.
+Proceed from Step 2 (build the DAG) using the inline fixture above. When dispatching, call the `issue-runner` subagent for each slice in the correct topological order. Use `--no-wait` mode. Report the final summary.

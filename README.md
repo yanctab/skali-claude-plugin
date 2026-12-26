@@ -98,7 +98,8 @@ approve the slices before they are filed.
 **`/skali:orchestrate`** makes a session keep the overview of the open PRDs
 and your other Claude sessions. It proposes which session takes which
 PRD, one PRD per session, so that they do not change the same files. After
-your yes it tells the sessions. It lists what waits for you, and it never
+your yes it has each session run `/skali:execute` on its PRD, and it keeps
+you informed of what each one works on and what waits for you. It never
 implements or merges.
 
 **`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
@@ -116,8 +117,11 @@ slice is filed as its own issue in dependency order.
 development through the issue-runner subagent: one failing test per
 acceptance criterion, the minimum code to pass it, a commit per cycle,
 and a squash-merge pull request. Pass a `PRD:`-titled issue to run the
-dispatch loop over all its slices in dependency order (`--no-wait` skips
-the pause for each merge).
+dispatch loop over its slices in dependency order: it opens one pull
+request, waits until you have merged it, and goes on with the next slice.
+It never merges, and it leaves slices by hand and slices with an open
+blocker alone. `--no-wait` skips the wait. Claude may start it itself, but
+only for an issue or PRD that you or the orchestrating session gave it.
 
 **`/skali:try [numbers]`** puts pull requests into the test environment,
 to use them before they are merged. It runs `just try <numbers>`, which

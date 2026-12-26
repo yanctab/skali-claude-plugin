@@ -28,8 +28,12 @@ check_criterion "PRDs that change the same files do not run together" \
     "says 'Two PRDs that change the same files go after each other'"
 check_criterion "the developer approves before the sessions are told" \
     "says 'After the developer'\''s yes, send each session one message'"
-check_criterion "a message is not the developer's approval" \
-    "says 'Your message is not the developer'\''s approval.'"
+check_criterion "it passes on only what the developer approved" \
+    "says 'Pass on only what the developer approved'"
+check_criterion "the sessions execute a PRD each" \
+    "says 'Ask it to run \`skali:execute\` with the number of its PRD.'"
+check_criterion "the developer sees what each session works on" \
+    "says '| Session | PRD | Now | Done | Waits for |'"
 check_criterion "it does not implement or merge" \
     "says 'You do not implement slices, and you do not merge.'"
 for f in $SKILL $COMMAND; do

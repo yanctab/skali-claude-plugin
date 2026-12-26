@@ -3,7 +3,7 @@ name: execute
 description: Implement a GitHub issue using test-driven development. For a single non-PRD slice, delegates to issue-runner. For a PRD:-titled issue, dispatches to loop-orchestrator which runs all filed slices serially. Requires a GitHub issue number or URL as input.
 model: sonnet
 disable-model-invocation: true
-allowed-tools: Read, Write, Bash(just *), Bash(git *), Bash(gh *), Agent
+allowed-tools: Read, Write, Bash(just *), Bash(git *), Bash(gh *), Bash(skali-wait-for-merge *), Agent, SendMessage
 ---
 
 # Execute
@@ -37,9 +37,22 @@ gh issue view <num-or-url> --json title --jq .title
   every run of non-alphanumeric characters with a single hyphen,
   and strip any leading or trailing hyphens. Then invoke the
   `loop-orchestrator` agent with the PRD URL and `prd-slug` (and
-  pass `--no-wait` if the developer supplied it). Skip steps 2–5
-  and instead relay the orchestrator's final summary report to the
-  developer.
+  pass `--no-wait` only if the developer supplied it). Skip steps 2–5,
+  relay the agent's summary to the developer, and go on by its last
+  line:
+
+  - `Waiting for merge: <url>`: ask the developer to review and
+    squash-merge it. Then run `skali-wait-for-merge <url>` with
+    `run_in_background`. When it ends with `merged`, invoke the
+    `loop-orchestrator` agent again for the same PRD: it reads the state
+    from GitHub and takes the next slice. When it ends in another way,
+    tell the developer and stop.
+  - `Nothing ready` or `Loop complete`: say what the open slices wait
+    for, or that the PRD can be closed, and stop.
+
+  When another session orchestrates, also send it a short message when a
+  slice's pull request is open, when it is merged, when you are stuck,
+  and when you stop.
 
 - If the title does NOT begin with `PRD:`, fall through to step 2
   unchanged.

@@ -58,14 +58,22 @@ check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh issue list *
 check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh issue view *)' \
     "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh issue view \*)'"
 
-check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh pr merge --squash *)' \
-    "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh pr merge --squash \*)'"
+check_criterion 'agents/loop-orchestrator.md cannot merge a pull request' \
+    "! get_frontmatter '$FILE' | grep '^tools:' | grep -q 'gh pr merge'"
 
 check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh pr status)' \
     "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh pr status)'"
 
 check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh pr view *)' \
     "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh pr view \*)'"
+
+text() { tr -s '\n ' ' ' < "$FILE"; }
+check_criterion 'a blocker in another PRD holds a slice back' \
+    "text | grep -qF 'Look up every other blocker, such as a slice of another PRD'"
+check_criterion 'a slice by hand is not dispatched' \
+    "text | grep -qF 'a slice that is **by hand**'"
+check_criterion 'it returns at a pull request instead of polling' \
+    "text | grep -qF 'Do not wait and do not poll'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then
