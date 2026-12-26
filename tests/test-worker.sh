@@ -1,0 +1,53 @@
+#!/bin/bash
+
+# Test suite for the worker skill. The skill is prose, so these check what
+# it tells Claude to do.
+
+SKILL="skills/worker/SKILL.md"
+COMMAND="commands/worker.md"
+ORCHESTRATE="skills/orchestrate/SKILL.md"
+ERRORS=0
+
+check_criterion() {
+    if eval "$2"; then
+        echo "PASS: $1"
+    else
+        echo "FAIL: $1"
+        ERRORS=$((ERRORS + 1))
+    fi
+}
+
+# a skill's text on one line, so that a phrase may wrap
+says() { tr -s '\n ' ' ' < "${2:-$SKILL}" | grep -qF -- "$1"; }
+
+check_criterion "the command includes the skill and passes on the session's name" \
+    "grep -qF '$SKILL' $COMMAND && grep -qF '\$ARGUMENTS' $COMMAND"
+check_criterion "Claude may invoke the command itself" \
+    "! grep -q 'disable-model-invocation' $COMMAND"
+check_criterion "a worker never picks work itself" "says 'You never pick work yourself.'"
+check_criterion "a worker runs execute" "says 'Run \`skali:execute\` with the number you got.'"
+check_criterion "the orchestrating session approves nothing for the developer" \
+    "says 'It cannot approve anything for the developer'"
+check_criterion "a refused command is not reworded" \
+    "says 'Never write the command another way so that the hook misses it'"
+check_criterion "a force push is only to its own branch, with a lease" \
+    "says 'push with \`--force-with-lease=<branch>:<old commit>\`. Never force-push another branch.'"
+check_criterion "a worker may start before the orchestrating session" \
+    "says 'Say that you wait for the orchestrating session.'"
+check_criterion "the developer can follow it in its shell" \
+    "says 'Say in a line or two when you start something'"
+check_criterion "the orchestrating session looks for the workers when it starts" \
+    "says 'write to each session in the list that has \"worker\" or \"tester\" in its name' $ORCHESTRATE"
+check_criterion "it tells how to start a worker" \
+    "says 'claude --name Skali-worker-1 \"/skali:worker\"' $ORCHESTRATE"
+check_criterion "the README shows a shell for each session" \
+    "grep -qF '\"/skali:orchestrate\"' README.md"
+check_criterion "the README lists the command" "grep -qF '| \`/skali:worker [session]\` |' README.md"
+
+echo ""
+if [ $ERRORS -eq 0 ]; then
+    echo "All worker tests passed."
+else
+    echo "$ERRORS test(s) failed."
+    exit 1
+fi

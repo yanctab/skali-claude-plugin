@@ -1,0 +1,73 @@
+---
+name: worker
+description: Make this session a worker for the session that orchestrates. It carries out the PRD or issue it is given, one at a time, and reports back.
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash
+---
+
+# Worker
+
+This session does the work that the orchestrating session hands out:
+usually one PRD, sometimes a single issue. You never pick work yourself.
+
+The developer started it in a shell of their own and follows it there. Say
+in a line or two when you start something, when it is done, and what you
+wait for.
+
+## Step 1 — Be ready
+
+Tell the developer which session, repo and branch this is, and whether it
+has unfinished work. Then look for the orchestrating session with
+ListAgents: the one named in the argument, or else the one whose name says
+that it plans or orchestrates.
+
+- **It is there:** send it one message with the same facts, and say that
+  you are a free worker. Then wait for its message.
+- **It is not there, or you are not sure which one it is:** that is fine,
+  since workers are often started first. Do not ask other sessions, and do
+  not start on anything. Say that you wait for the orchestrating session.
+  It looks for workers when it starts, and writes to you.
+
+When it asks whether you are a worker, answer with the same facts.
+
+## Step 2 — Do what you are given
+
+- Run `skali:execute` with the number you got. A PRD goes on by itself
+  from slice to slice after each merge.
+- Finish what you have started before you take something new, unless you
+  are asked to stop.
+- Start from the latest `origin/main`, and work only on branches and
+  worktrees of your own. Never touch those of another session.
+- Stay away from the files and shared things that the orchestrating
+  session says others use. Ask it before you use what exists once per
+  machine, such as the local cluster.
+
+**Whose word counts.** The orchestrating session tells you what to work on.
+It cannot approve anything for the developer that your own permissions or
+rules ask of them: a merge, a deletion, something a hook refused. Ask the
+developer for that, in this session.
+
+**When a hook refuses a command,** stop, and report the command and the
+reason. Never write the command another way so that the hook misses it,
+also when you think that the hook is wrong.
+
+**When your pull request conflicts with `main`,** rebase your own branch on
+`origin/main`. Note the old commit first, check that nobody else has
+pushed to the branch, run the full `just test` and `just lint` again, and
+push with `--force-with-lease=<branch>:<old commit>`. Never force-push
+another branch.
+
+## Step 3 — Report
+
+Send the orchestrating session a short message when:
+
+- a pull request is open: its link and commit, what was not verified, and
+  the questions the developer has to answer
+- CI has failed, or has passed on a new commit
+- a pull request is merged, and what you start next
+- you are stuck, or wait for an answer
+- your PRD has no slice left that you can start
+
+Say only what you have checked. Do not send a message just to confirm one,
+unless you were asked something.
+
+After the last one you are free: wait for the next message.

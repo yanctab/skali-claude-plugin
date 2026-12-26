@@ -23,6 +23,15 @@ and the developer change it while you are not looking.
   branches they are on. A branch with a PRD's slug in its name shows
   what a session is working on.
 - If it is still unclear what a session is doing, ask that session.
+- The developer starts the workers in shells of their own, often before
+  this one. The first time, write to each session in the list that has
+  "worker" or "tester" in its name, and to those the developer names: say
+  that you orchestrate, and ask whether it is a free worker or tester, in
+  which repo and branch, and with what unfinished work. A worker that starts
+  later writes to you.
+- When there is no worker, tell the developer how to start one, in a shell
+  in the repo: `claude --name Skali-worker-1 "/skali:worker"`. In a session
+  that is open already, `/skali:worker` is enough.
 
 Use the names ListAgents gives, and check which session a piece of work
 belongs to before you name it.

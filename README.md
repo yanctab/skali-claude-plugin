@@ -102,6 +102,22 @@ your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It never
 implements or merges.
 
+**`/skali:worker [session]`** makes a session a worker: it waits for the
+orchestrating session, runs `/skali:execute` on the PRD or issue it is
+given, and reports its pull requests, questions and problems. You start
+each session in a shell of its own, in the repo, and follow it there:
+
+```
+claude --name Skali-worker-1 --worktree worker-1 "/skali:worker"    # shell 1
+claude --name Skali-worker-2 --worktree worker-2 "/skali:worker"    # shell 2
+claude --name Skali-planner "/skali:orchestrate"                    # shell 3
+```
+
+The order does not matter: the orchestrating session looks for the workers
+when it starts, and a worker that comes later reports to it. `--worktree`
+gives each worker a checkout of its own, so that they do not get in each
+other's way.
+
 **`/skali:tester [pull request]`** makes a session try finished work the way
 a person would: it runs that commit with a database of its own, opens the
 pages in a browser on a wide screen and a phone, runs the commands, and
@@ -439,6 +455,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
 | `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
+| `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
