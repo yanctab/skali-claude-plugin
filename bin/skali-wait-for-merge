@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Waits until a pull request is merged or closed.
+#   skali-wait-for-merge <pull request URL>
+#
+# For a background command: the session is woken when it ends, and uses no
+# tokens while it waits. It is in bin/, which Claude Code puts on the PATH.
+#
+# Prints "merged: <url>" and exits 0, or "closed without a merge: <url>" and
+# exits 1. Exits 2 when the pull request cannot be read ten times in a row.
+set -euo pipefail
+
+url="${1:-}"
+pause="${WAIT_FOR_MERGE_SECONDS:-60}"
+
+if [[ ! "$url" =~ ^https://[^/]+/[^/]+/[^/]+/pull/[0-9]+$ ]]; then
+    echo "give the URL of a pull request" >&2
+    exit 2
+fi
+
+failed=0
+while true; do
+    # a network that is away for a moment does not end the wait
+    if state="$(gh pr view "$url" --json state --jq .state 2> /dev/null)"; then
+        failed=0
+    else
+        state=""
+        failed=$((failed + 1))
+    fi
+    case "$state" in
+        MERGED) echo "merged: $url"; exit 0 ;;
+        CLOSED) echo "closed without a merge: $url"; exit 1 ;;
+    esac
+    if [[ $failed -ge 10 ]]; then
+        echo "cannot read the pull request: $url" >&2
+        exit 2
+    fi
+    sleep "$pause"
+done

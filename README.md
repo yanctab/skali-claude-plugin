@@ -90,6 +90,18 @@ prd-researcher subagent, shows you a module sketch to confirm, then
 drafts and files the PRD. With a `.md` file it validates the required
 sections and files it directly.
 
+**`/skali:planning-session <topic>`** interviews you about a plan until it
+is settled. It then files the PRD with `new-prd` and goes on to
+`prd-to-issues` by itself, so you do not type those commands. You still
+approve the slices before they are filed.
+
+**`/skali:orchestrate`** makes a session keep the overview of the open PRDs
+and your other Claude sessions. It proposes which session takes which
+PRD, one PRD per session, so that they do not change the same files. After
+your yes it has each session run `/skali:execute` on its PRD, and it keeps
+you informed of what each one works on and what waits for you. It never
+implements or merges.
+
 **`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
 organisation that owns the current repo: how many slices are done, and
 for each open slice whether it has an open pull request, is ready to
@@ -105,8 +117,11 @@ slice is filed as its own issue in dependency order.
 development through the issue-runner subagent: one failing test per
 acceptance criterion, the minimum code to pass it, a commit per cycle,
 and a squash-merge pull request. Pass a `PRD:`-titled issue to run the
-dispatch loop over all its slices in dependency order (`--no-wait` skips
-the pause for each merge).
+dispatch loop over its slices in dependency order: it opens one pull
+request, waits until you have merged it, and goes on with the next slice.
+It never merges, and it leaves slices by hand and slices with an open
+blocker alone. `--no-wait` skips the wait. Claude may start it itself, but
+only for an issue or PRD that you or the orchestrating session gave it.
 
 **`/skali:try [numbers]`** puts pull requests into the test environment,
 to use them before they are merged. It runs `just try <numbers>`, which
@@ -265,7 +280,8 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | Command | Description |
 |---|---|
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
-| `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then write a PRD file and file it |
+| `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
+| `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs in every repo of the current repo's GitHub organisation, with the status of their open slices |
