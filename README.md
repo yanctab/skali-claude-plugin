@@ -477,13 +477,31 @@ just lint     validate the JSON manifests and the shell scripts
 just test     run every tests/test-*.sh
 just build    lint, then test
 just evals    run the live agent evals (slow, costs tokens)
-just release  bump the version, tag and push
+just release  open a pull request with the new version
+just release-tag X.Y.Z   after its merge: tag main, which starts the release
 ```
 
 The hook scripts are tested by feeding them the JSON Claude Code sends
 and checking the exit code and the message. `tests/evals/` holds
 behaviour evals for the agents. They start Claude sessions, so they are
 not part of `just test`; run them with `just evals`.
+
+### Releasing
+
+A release takes two steps, since `main` changes only through a pull request.
+
+1. `just release` asks for the bump (major, minor or patch), bumps the
+   version of `origin/main` in a worktree of its own, runs lint and test,
+   pushes the branch `chore/release-vX.Y.Z` and opens its pull request.
+2. After the squash merge, `just release-tag X.Y.Z` sets the tag `vX.Y.Z`
+   on the commit of `main` that brought in that version. It refuses when
+   `origin/main` does not have the version, or when the tag exists. The tag
+   starts the release workflow, which creates the GitHub release.
+
+A tag `v*` cannot be moved or deleted, and a published release cannot be
+changed: a faulty release is followed by the next version. The first release
+is the version after 0.1.3. Do not tag 0.1.3: that commit has the old release
+workflow, whose actions are not pinned.
 
 ## Not ported from ywflow
 

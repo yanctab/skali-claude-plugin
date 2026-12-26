@@ -34,9 +34,13 @@ install:
 setup:
     @scripts/setup.sh
 
-# bump the version, tag and push (interactive)
+# open a pull request with the new version (interactive)
 release:
     @scripts/release.sh
+
+# after its merge: tag the merged commit of main, which starts the release
+release-tag version:
+    @scripts/release-tag.sh "{{ version }}"
 
 # no packaging step: the plugin is distributed from git
 package:
