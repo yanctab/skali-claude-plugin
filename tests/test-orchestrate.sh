@@ -24,6 +24,8 @@ check_criterion "Claude may invoke the command itself" \
     "! grep -q 'disable-model-invocation' $COMMAND"
 check_criterion "the script it runs exists" "[ -x scripts/list-prds.sh ] && says 'scripts/list-prds.sh'"
 check_criterion "one PRD per session" "says 'One PRD per session, and one session per PRD.'"
+check_criterion "a single issue may also go to a session" \
+    "says 'A single issue may also go to a session'"
 check_criterion "PRDs that change the same files do not run together" \
     "says 'Two PRDs that change the same files go after each other'"
 check_criterion "the developer approves before the sessions are told" \
