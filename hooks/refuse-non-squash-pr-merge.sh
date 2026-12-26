@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # refuse-non-squash-pr-merge.sh
 # Refuses any `gh pr merge` invocation that does not include --squash.
-# Silent on allow. Writes a one-line refusal to stdout and exits 2 on deny.
+# Silent on allow. Writes the reason to stderr, which is what Claude is
+# shown, and exits 2 on deny.
 #
 # Hook event: PreToolUse
 # Matcher: Bash
@@ -26,5 +27,5 @@ if printf '%s' "$command" | grep -qE '(^|[[:space:]])--squash([[:space:]]|$)'; t
     exit 0
 fi
 
-echo "Refusing: this repo requires squash merges. Re-run with 'gh pr merge --squash' (optionally with --delete-branch)."
+echo "Refusing: this repo requires squash merges. Re-run with 'gh pr merge --squash' (optionally with --delete-branch)." >&2
 exit 2
