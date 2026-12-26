@@ -38,8 +38,8 @@ check_criterion "the developer sees what each session works on" \
     "says '| Session | PRD | Now | Done | Waits for |'"
 check_criterion "the tester gets the pull requests that can be seen or run" \
     "says 'run \`skali:tester\` on each pull request that changes a page, a command or the deployment'"
-check_criterion "a missing test does not hold a merge back" \
-    "says 'Do not hold a merge back for it'"
+check_criterion "without a tester the developer chooses" \
+    "says 'When there is no tester, say so and what was not tried, and let the developer choose'"
 check_criterion "it does not implement or merge" \
     "says 'You do not implement slices, and you do not merge.'"
 for f in $SKILL $COMMAND; do

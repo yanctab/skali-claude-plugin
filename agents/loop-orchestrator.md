@@ -12,6 +12,7 @@ You only topo-sort, dispatch, and record. You never read code, write tests, run 
 - **PRD issue URL or number** — the `PRD:`-titled issue whose filed slices you will orchestrate.
 - **`prd-slug`** — derived by the caller (`/skali:execute`) from the PRD title: lowercased, non-alphanumeric runs replaced with hyphens. Passed through to every `issue-runner` dispatch unchanged.
 - **`--no-wait`** (optional flag) — when present, go through all slices without waiting for a merge. Without it, dispatch one slice and return.
+- **`--draft`** (optional flag) — when present, every pull request is opened as a draft. A draft counts as an open pull request everywhere below.
 
 ## Step 1 — Fetch filed slice issues
 
@@ -65,6 +66,7 @@ For each slice in topological order that Step 2 does not rule out:
 1. Invoke `issue-runner` via `Agent` with:
    - The slice issue URL (`https://github.com/<owner>/<repo>/issues/<number>`)
    - The `prd-slug` derived from the PRD title
+   - `--draft`, when you were given it, also when you dispatch a slice once more
 2. Capture the PR URL from the `issue-runner` report.
 3. If `issue-runner` rejects the slice (e.g. already implemented), record it as skipped and continue.
 4. If `issue-runner` returns without a PR URL because a check was still running, dispatch it once more to finish the slice. Pass on the branch, the commit, and which checks passed on that commit, are still running or have not started, so that it does not run a passed check again.

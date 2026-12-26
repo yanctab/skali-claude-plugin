@@ -309,6 +309,8 @@ every other change, do not run the selftest: CI runs it.
 > Use the pr-creator agent with title "<issue title>" and body
 > "<summary>"
 
+If the caller gave you `--draft`, pass it on to the pr-creator agent.
+
 The PR body must include:
 
 - `Closes #<issue-number>` so the slice issue auto-closes on merge.

@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(gh pr ready *), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -17,8 +17,9 @@ and the developer change it while you are not looking.
 
 - Run `${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh` for the open PRDs and
   the status of their slices.
-- `gh pr list` for open pull requests: each is waiting for CI, for a fix
-  or for the developer to merge it.
+- `gh pr list` for open pull requests. A worker's is a draft while it waits
+  for CI, a test, a fix or an answer, and ready when the developer can
+  merge it.
 - ListAgents for the other sessions, and `git worktree list` for the
   branches they are on. A branch with a PRD's slug in its name shows
   what a session is working on.
@@ -64,7 +65,9 @@ After the developer's yes, send each session one message:
 
 - Ask it to run `skali:execute` with the number of its PRD. It then does
   the PRD's slices one at a time and goes on by itself after each merge.
-  For a single issue, give the number of that issue.
+  For a single issue, give the number of that issue. A worker adds
+  `--draft` by itself; ask a session that was not started as one to do the
+  same.
 - Say that the developer approved this PRD for this session, what the
   other sessions work on, and which files or shared things to stay away
   from.
@@ -86,17 +89,32 @@ a session reports, or the developer asks, go back to step 1 and show:
 |---|---|---|---|---|
 
 Above it, say what changed. Below it, list the pull requests to merge,
-with links, and the other things only the developer can do. When a
-session is free, suggest its next PRD and ask.
+with links, never a draft among them, and the other things only the
+developer can do. When a session is free, suggest its next PRD and ask.
 
 **A session for testing.** When one of the sessions is the tester, ask it to
 run `skali:tester` on each pull request that changes a page, a command or
 the deployment, before the developer merges it. Send one pull request at a
 time, the one that others wait for first, and say whether the local
-cluster is free. Give the developer its verdict together with the link,
-and send faults to the session that wrote the code. Do not hold a merge
-back for it: say that the test is not done, and let the developer choose.
-The tester gets no PRD.
+cluster is free. Send faults to the session that wrote the code. The
+tester gets no PRD.
+
+**Marking a pull request ready.** Workers open theirs as drafts, which
+GitHub does not let anyone merge. You alone mark one ready, with
+`gh pr ready <n>`, when all of this is true:
+
+- CI is green on the newest commit, and there are no conflicts with `main`:
+  `gh pr view <n> --json isDraft,headRefOid,mergeable,statusCheckRollup`
+- a tester has tried what can be seen or run, on that commit or on one
+  that differs only in what cannot be seen, and found no fault that has to
+  be fixed first
+- no question to the developer is open
+
+Only then tell the developer that it is ready to merge, with the link, the
+commit, the tester's verdict and what nobody has tested. When there is no
+tester, say so and what was not tried, and let the developer choose: mark
+it ready after their yes. When you hear of a fault in one that is ready,
+turn it back with `gh pr ready <n> --undo` and tell the developer.
 
 - A PRD whose slices are all closed can be closed: ask the developer.
 - A PRD with only a check by hand left: suggest moving that check to the

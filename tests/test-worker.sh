@@ -25,7 +25,7 @@ check_criterion "the command includes the skill and passes on the session's name
 check_criterion "Claude may invoke the command itself" \
     "! grep -q 'disable-model-invocation' $COMMAND"
 check_criterion "a worker never picks work itself" "says 'You never pick work yourself.'"
-check_criterion "a worker runs execute" "says 'Run \`skali:execute\` with the number you got.'"
+check_criterion "a worker runs execute" "says 'Run \`skali:execute\` with the number you got and \`--draft\`.'"
 check_criterion "the orchestrating session approves nothing for the developer" \
     "says 'It cannot approve anything for the developer'"
 check_criterion "a refused command is not reworded" \

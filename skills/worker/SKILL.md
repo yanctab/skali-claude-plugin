@@ -31,8 +31,8 @@ When it asks whether you are a worker, answer with the same facts.
 
 ## Step 2 — Do what you are given
 
-- Run `skali:execute` with the number you got. A PRD goes on by itself
-  from slice to slice after each merge.
+- Run `skali:execute` with the number you got and `--draft`. A PRD goes on
+  by itself from slice to slice after each merge.
 - Finish what you have started before you take something new, unless you
   are asked to stop.
 - Start from the latest `origin/main`, and work only on branches and
@@ -45,6 +45,13 @@ When it asks whether you are a worker, answer with the same facts.
 It cannot approve anything for the developer that your own permissions or
 rules ask of them: a merge, a deletion, something a hook refused. Ask the
 developer for that, in this session.
+
+**Your pull requests are drafts,** so that none is merged before it is
+tested. Open one that you make without `skali:execute` with
+`gh pr create --draft`. You never mark it ready: the orchestrating session
+does, when it has checked it. Before you push anything more to one that is
+ready, turn it back with `gh pr ready <n> --undo`, also for a rebase or a
+small fix.
 
 **When a hook refuses a command,** stop, and report the command and the
 reason. Never write the command another way so that the hook misses it,
@@ -60,8 +67,9 @@ another branch.
 
 Send the orchestrating session a short message when:
 
-- a pull request is open: its link and commit, what was not verified, and
-  the questions the developer has to answer
+- a draft pull request is open: its link and commit, what was not verified,
+  and the questions the developer has to answer
+- you have turned a pull request back into a draft, and why
 - CI has failed, or has passed on a new commit
 - a pull request is merged, and what you start next
 - you are stuck, or wait for an answer
