@@ -147,6 +147,7 @@ Hooks stop the mistakes that prose rules do not:
 
 | Hook | What it does |
 |---|---|
+| agents' account | at session start: `gh` and `git` use the agents' GitHub account, and the session says when it is on the maintainer's; see [The agents' account](#the-agents-account) |
 | post-edit lint | after every edit runs `just lint-file <path>` if the repo has that recipe, else `just lint`; silent on success, shows the errors to Claude on failure |
 | refuse commit on main | `git commit` on `main`/`master` is refused |
 | refuse push to main | `git push` to `main`/`master` is refused |
@@ -154,6 +155,10 @@ Hooks stop the mistakes that prose rules do not:
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
 | rebase before PR | `gh pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
+
+Issues that skills file (PRDs and slices) are assigned to the maintainer by
+name, never to whoever is logged in. Without the name they are left
+unassigned, and the skill says so.
 
 ### Context management
 
@@ -206,13 +211,157 @@ In a repo without a `selftest` recipe it skips the selftest and says so.
 
 - [Claude Code](https://code.claude.com/docs)
 - [just](https://just.systems)
-- `gh` CLI, authenticated: `gh auth login`
+- `gh` CLI (2.40 or later)
+- The agents' GitHub account and the maintainer's name, stored as
+  [The agents' account](#the-agents-account) says. Until then sessions use
+  your own login and say so at every start.
 - `jq` (the hooks read their input with it)
 - The `frontend-design` plugin from the `claude-plugins-official`
   marketplace. It is declared as a dependency in `plugin.json`, and
   skali does not load without it. If it is not installed together with
   skali, or if you load skali with `--plugin-dir`, install it yourself:
   `claude plugin install frontend-design@claude-plugins-official`
+
+---
+
+## The agents' account
+
+Agents have a GitHub account of their own, one for all of them. Then GitHub
+shows what an agent did and what you did, an agent cannot change the rules
+of a repo, and removing one token stops every agent.
+
+### What a session does
+
+At the start of every session, in every repo where the plugin is enabled,
+a hook looks for the agents' login on the machine. With it, the Bash
+commands of the session get environment variables, and no file of yours is
+changed:
+
+- `gh` reads a configuration of the agents' own (`GH_CONFIG_DIR`), and
+  `GH_TOKEN` and `GITHUB_TOKEN` are unset.
+- `git` reaches GitHub over HTTPS with that login, also when the remote is
+  written `git@github.com:...`.
+- Commits carry the agents' name and their `noreply` address.
+
+Without the login nothing is changed. The session starts either way and
+says what is left to set up.
+
+The check can be run at any time. `just setup` in this repo runs it too.
+
+```
+skali-agents-account        # in a session
+bin/skali-agents-account    # in a checkout of the plugin
+```
+
+It ends with 0 for the agents' account, 1 for the maintainer's account and
+2 when something is left to set up.
+
+### Setting it up
+
+A person does this, in their own terminal and browser, not an agent.
+
+**1. Before you start**, make sure you can log in to your own account on the
+website in a second way (a second two-factor method, or recovery codes).
+
+**2. Create the account.** In a private browser window, sign up on GitHub
+with an e-mail address that you control. GitHub allows a person one free
+account for a machine next to their own. Turn on two-factor login, and keep
+the recovery codes away from the computer. Then, as the owner, add the
+account to the organization as a member with **write** access to each repo
+the agents work in. Never admin, and never an owner of the organization.
+
+**3. Create its token.** Logged in as the agents' account: *Settings >
+Developer settings > Personal access tokens > Fine-grained tokens >
+Generate new token*.
+
+- Resource owner: the organization.
+- Expiration: an end date. Note it, the token must be renewed by then.
+- Repository access: *Only select repositories*, the repos from step 2.
+- Repository permissions, read and write: **Contents**, **Pull requests**,
+  **Issues**, **Workflows**.
+- Repository permissions, read only: **Actions**, **Commit statuses**
+  (GitHub adds **Metadata** by itself).
+- Nothing else: not Administration, and not Secrets.
+
+If the organization asks for approval of the token, approve it as the owner.
+
+**4. Log the maintainer out of the command line.**
+
+```
+gh auth logout
+```
+
+Do this before step 5, so that storing the agents' token cannot touch your
+own login. Also remove other copies of your own tokens: `GH_TOKEN` or
+`GITHUB_TOKEN` in a shell profile, `~/.netrc`, `~/.git-credentials` and
+saved passwords for github.com in the system's keyring.
+
+**5. Store the token and the maintainer's name.** The token is typed
+without being shown, and does not end up in the shell history. Keep
+`--insecure-storage`: it puts the token in the agents' own file, readable
+by your user only, instead of the keyring that your own login shares.
+
+```
+mkdir -p ~/.config/skali-agents && chmod 700 ~/.config/skali-agents
+printf 'Token: '; read -rs TOKEN; echo
+printf '%s\n' "$TOKEN" | GH_CONFIG_DIR=~/.config/skali-agents/gh \
+    gh auth login --hostname github.com --git-protocol https \
+    --insecure-storage --with-token
+unset TOKEN
+printf '%s\n' YOUR_GITHUB_NAME > ~/.config/skali-agents/maintainer
+```
+
+`YOUR_GITHUB_NAME` is the maintainer's login, not the agents'. New issues
+are assigned to it, and the check warns when a session is on it. With
+`XDG_CONFIG_HOME` set, both are under that folder instead of `~/.config`.
+Neither file belongs in a repo.
+
+**6. Protect your SSH key**, so that a push with it needs you. Give it a
+passphrase:
+
+```
+ssh-keygen -p -f ~/.ssh/<your key>
+```
+
+or replace it with a key on a security key, which asks for a touch
+(`ssh-keygen -t ed25519-sk`). Then make sure that no running SSH agent
+still holds it unlocked (`ssh-add -D`), and that the system's keyring has
+not saved the passphrase: do not tick "unlock automatically".
+
+**7. Try it** in a new agent session: `skali-agents-account` accepts the
+account, and `gh api user --jq .login` prints the agents' login.
+
+### Working as the maintainer
+
+Approve pull requests on the website. Log in on the command line only for
+what needs your rights, such as applying repo settings, and log out again:
+
+```
+gh auth login
+...
+gh auth logout
+```
+
+Do that in your own terminal. The agents' token keeps its own file, so
+sessions stay on the agents' account.
+
+### Cutting off the agents, and renewing the token
+
+Remove the token: on the agents' account under *Developer settings*, or as
+the owner in the organization's settings under *Personal access tokens*.
+The next `gh` command and the next push of every agent fail. To let them in
+again, or before the end date, create a new token (step 3) and store it
+with the commands of step 5.
+
+### What this does not stop
+
+Agents run on your machine as your user. The variables are a default, not a
+wall: a command can unset them, and can read the token file. What protects
+`main` and the settings is what the two accounts may do on GitHub, and that
+your own login is out of reach: keep it logged out and the SSH key locked.
+The variables reach the Bash commands of a session, not MCP servers, hooks
+or your own terminal. A remote that uses an alias from `~/.ssh/config`
+instead of `github.com` is not rewritten.
 
 ---
 
