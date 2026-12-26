@@ -31,8 +31,14 @@ check_criterion "no description has a ': ', which would break the YAML header" \
     "! sed -n 's/^description: //p' agents/*.md | grep -q ': '"
 check_criterion "execute: frontend work goes to issue-runner" \
     "text skills/execute/SKILL.md | grep -qF 'Frontend work is no reason to do the issue in this session'"
-check_criterion "execute: only an issue without a pull request is done in the session" \
-    "text skills/execute/SKILL.md | grep -qF 'only when it does not end in a pull request'"
+check_criterion "execute: the developer can ask for the issue in the session" \
+    "text skills/execute/SKILL.md | grep -qF 'in this session instead when the developer asks for that'"
+for agent in issue-runner test-runner lint-checker pr-creator; do
+    check_criterion "$agent: the rule is for skali repos only" \
+        "description $agent | grep -qi 'in a skali repo'"
+done
+check_criterion "issue-runner: a small fix does not need it" \
+    "description issue-runner | grep -qF 'not needed for a small fix'"
 check_criterion "init-variant: a new repo's AGENTS.md has the rule" \
     "grep -qF 'skali:issue-runner' skills/init-variant/SKILL.md && grep -qF 'skali:pr-creator' skills/init-variant/SKILL.md"
 

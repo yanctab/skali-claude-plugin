@@ -54,8 +54,9 @@ gh issue view <num-or-url> --json title --jq .title
      first frontend edit. Frontend work is no reason to do the issue in
      this session.
 
-   Do an issue in this session only when it does not end in a pull
-   request, for example a prototype the developer chooses from.
+   Do the issue in this session instead when the developer asks for
+   that, or when it needs their choices along the way, for example a
+   prototype.
 
    If the agent stops before the pull request is open, finish its branch
    with the same agents: `test-runner` for tests, `lint-checker` for lint

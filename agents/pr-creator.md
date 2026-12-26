@@ -1,6 +1,6 @@
 ---
 name: pr-creator
-description: Pushes the current branch and opens a GitHub pull request. Use it for every pull request instead of running gh pr create yourself, also when you finish work that another agent left behind. Give it a title and body. Returns the PR URL.
+description: Pushes the current branch and opens a GitHub pull request. In a skali repo, the normal way to open a pull request, also when you finish work that another agent left behind. Give it a title and body. Returns the PR URL.
 model: haiku
 effort: low
 tools: Bash(git *), Bash(gh *)
