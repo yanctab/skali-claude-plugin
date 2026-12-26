@@ -1,6 +1,6 @@
 ---
 name: lint-checker
-description: Run project lint checks via just lint and return only failures. In a skali repo, use it when lint results are needed in context, also when you finish work that another agent left behind. Prefer the post-edit hook for automatic lint — use this agent only when a lint summary is explicitly needed.
+description: Run project lint checks via just lint and return only failures. Use proactively when lint results are needed in context. Prefer the post-edit hook for automatic lint — use this agent only when a lint summary is explicitly needed.
 model: haiku
 effort: low
 tools: Bash(just lint), Bash(skali-wait-for-run *)

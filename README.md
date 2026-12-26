@@ -142,10 +142,7 @@ Hooks stop the mistakes that prose rules do not:
 
 ### Context management
 
-Subagents keep verbose output out of the main session. In a skali
-repo they are the normal choice, also when you did not type a command and
-when Claude finishes work that an agent left behind. A small fix, or work
-you want to follow step by step, can be done in the session:
+Subagents keep verbose output out of the main session:
 
 - **issue-runner** — implements one issue with red-green-refactor cycles
   and opens the pull request.

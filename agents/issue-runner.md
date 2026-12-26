@@ -1,6 +1,6 @@
 ---
 name: issue-runner
-description: Implements a single non-PRD GitHub issue using test-driven red-green-refactor cycles. The normal choice for an implementation issue in a skali repo (skali itself or a variant repo), also when no one typed /execute, and for frontend work, because it loads the frontend-design skill itself. Not for other repos, and not needed for a small fix, a prototype or work the developer wants to follow step by step. Takes an issue number or URL. Runs the full RED→GREEN loop per acceptance criterion, commits per cycle, and opens a squash-merge PR when every criterion is satisfied.
+description: Implements a single non-PRD GitHub issue using test-driven red-green-refactor cycles. Invoked by /execute with an issue number or URL. Runs the full RED→GREEN loop per acceptance criterion, commits per cycle, and opens a squash-merge PR when every criterion is satisfied. Loads the frontend-design skill itself, so it does frontend work too.
 model: sonnet
 tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent, Skill
 ---

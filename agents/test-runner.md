@@ -1,6 +1,6 @@
 ---
 name: test-runner
-description: Run project tests via just test and return only failures. Takes an optional scope (a tile id or crate, and the flags --rust, --frontend, --no-variants) to run part of the suite. Use proactively after any source file changes. In a skali repo, never run the full suite in the main context, also not when you finish work that another agent left behind.
+description: Run project tests via just test and return only failures. Takes an optional scope (a tile id or crate, and the flags --rust, --frontend, --no-variants) to run part of the suite. Use proactively after any source file changes. Never run tests in the main context.
 model: haiku
 effort: low
 tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *), Bash(skali-wait-for-run *)

@@ -51,12 +51,7 @@ gh issue view <num-or-url> --json title --jq .title
    - Create a branch, run the red-green-[refactor] loop per acceptance
      criterion, commit per cycle, and open a squash-merge PR.
    - Load the `frontend-design:frontend-design` skill itself before its
-     first frontend edit. Frontend work is no reason to do the issue in
-     this session.
-
-   Do the issue in this session instead when the developer asks for
-   that, or when it needs their choices along the way, for example a
-   prototype.
+     first frontend edit. Frontend work goes to it like any other issue.
 
    If the agent stops before the pull request is open, finish its branch
    with the same agents: `test-runner` for tests, `lint-checker` for lint
