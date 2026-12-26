@@ -35,12 +35,12 @@ check_criterion 'hooks.json PostToolUse Edit|Write|MultiEdit entry is unchanged'
 
 HOOK_ABS="$(pwd)/$SCRIPT"
 
-# Criterion 2: git merge main is refused with exit 2 and stdout mentions squash
+# Criterion 2: git merge main is refused with exit 2 and stderr mentions squash
 check_criterion 'git merge main exits 2' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge main\"}}' | bash '$HOOK_ABS' 2>/dev/null; [ \$? -eq 2 ]"
 
-check_criterion 'git merge main stdout mentions squash' \
-    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge main\"}}' | bash '$HOOK_ABS' 2>/dev/null | grep -q 'squash'"
+check_criterion 'git merge main stderr mentions squash' \
+    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge main\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q 'squash'"
 
 # Criterion 3: git merge --squash is still refused (no allowlist)
 check_criterion 'git merge --squash feature exits 2' \

@@ -51,23 +51,23 @@ check_criterion 'gh pr merge --squash --delete-branch 42 exits 0 silently' \
 check_criterion 'bare gh pr merge 42 exits non-zero' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42\"}}' | bash '$HOOK_ABS' > /dev/null 2>&1; [ \$? -ne 0 ]"
 
-# Criterion 3a: bare gh pr merge 42 stdout mentions --squash
-check_criterion 'bare gh pr merge 42 stdout mentions --squash' \
-    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42\"}}' | bash '$HOOK_ABS' 2>/dev/null | grep -q -- '--squash'"
+# Criterion 3a: bare gh pr merge 42 stderr mentions --squash
+check_criterion 'bare gh pr merge 42 stderr mentions --squash' \
+    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q -- '--squash'"
 
 # Criterion 3b: gh pr merge 42 --merge is refused with non-zero exit
 check_criterion 'gh pr merge 42 --merge exits non-zero' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --merge\"}}' | bash '$HOOK_ABS' > /dev/null 2>&1; [ \$? -ne 0 ]"
 
-check_criterion 'gh pr merge 42 --merge stdout mentions --squash' \
-    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --merge\"}}' | bash '$HOOK_ABS' 2>/dev/null | grep -q -- '--squash'"
+check_criterion 'gh pr merge 42 --merge stderr mentions --squash' \
+    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --merge\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q -- '--squash'"
 
 # Criterion 3c: gh pr merge 42 --rebase is refused with non-zero exit
 check_criterion 'gh pr merge 42 --rebase exits non-zero' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --rebase\"}}' | bash '$HOOK_ABS' > /dev/null 2>&1; [ \$? -ne 0 ]"
 
-check_criterion 'gh pr merge 42 --rebase stdout mentions --squash' \
-    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --rebase\"}}' | bash '$HOOK_ABS' 2>/dev/null | grep -q -- '--squash'"
+check_criterion 'gh pr merge 42 --rebase stderr mentions --squash' \
+    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --rebase\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q -- '--squash'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

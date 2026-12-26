@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # refuse-git-merge.sh
 # Refuses any git merge invocation outright.
-# Silent on allow. Writes a one-line refusal to stdout and exits 2 on deny.
+# Silent on allow. Writes the reason to stderr, which is what Claude is
+# shown, and exits 2 on deny.
 #
 # Hook event: PreToolUse
 # Matcher: Bash
@@ -23,5 +24,6 @@ if ! printf '%s' "$command" | grep -qE '(^|[[:space:];&|])git[[:space:]]+merge([
     exit 0
 fi
 
-echo "git merge is disabled in this plugin: use the squash-merge convention (gh pr merge --squash) instead."
+echo "Refused: git merge is disabled in this plugin. Pull requests are squash-merged (gh pr merge --squash)." >&2
+echo "A branch of your own that conflicts with main: rebase it on origin/main." >&2
 exit 2
