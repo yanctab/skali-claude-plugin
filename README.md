@@ -157,7 +157,7 @@ Subagents keep verbose output out of the main session:
 - **test-runner** — runs `just test`, returns only the failures. It
   takes an optional scope and runs in the foreground with a 10-minute
   limit. Claude Code moves a subagent's command to the background after
-  3 minutes; test-runner then waits with `scripts/wait-for-run.sh` and
+  3 minutes; test-runner then waits with `skali-wait-for-run` and
   reports only when the run has ended.
 - **lint-checker** — runs `just lint`, returns only the failures, with
   the same limit and the same way of waiting.

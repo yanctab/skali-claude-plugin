@@ -39,6 +39,16 @@ check_criterion 'SKILL.md documents non-PRD fallthrough to issue-runner' \
 check_criterion 'SKILL.md marks local .md-path PRD mode out of scope' \
     "grep -qi 'out of scope' '$FILE' && grep -qi 'local\|\.md' '$FILE'"
 
+# the skill's text on one line, so that a phrase may wrap
+text() { tr -s '\n ' ' ' < "$FILE"; }
+
+check_criterion 'SKILL.md sends frontend work to issue-runner too' \
+    "text | grep -qF 'Frontend work goes to it like any other issue.'"
+check_criterion 'SKILL.md finishes a branch the agent left with the same agents' \
+    "text | grep -qF 'If the agent stops before the pull request is open, finish its branch with the same agents'"
+check_criterion 'issue-runner says that it loads the frontend-design skill' \
+    "grep -m1 '^description:' agents/issue-runner.md | grep -qF 'Loads the frontend-design skill itself'"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All execute-dispatch tests passed."
