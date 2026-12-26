@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Says which GitHub account an agent session on this machine uses.
+#   skali-agents-account
+#
+# Exits 0 for the agents' account, 1 for the maintainer's, 2 when something is
+# left to set up. It is in bin/, which Claude Code puts on the PATH.
+set -uo pipefail
+
+# shellcheck source=../hooks/lib/agents-account.sh
+source "${BASH_SOURCE[0]%/*}/../hooks/lib/agents-account.sh" || exit 2
+account_check
+printf '%s\n' "$ACCOUNT_MESSAGE"
+exit "$ACCOUNT_STATUS"

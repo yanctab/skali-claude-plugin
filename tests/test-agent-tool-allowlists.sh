@@ -52,13 +52,13 @@ check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob,
 
 # ── prd-researcher: only gh issue create needed; exploration delegated ─────────
 
-check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *)' \
-    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create \*)$'"
+check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *), Bash(skali-maintainer)' \
+    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create \*), Bash(skali-maintainer)$'"
 
 # ── issue-slicer: view PRD and create slice issues; no close/edit ──────────────
 
-check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *)' \
-    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view \*), Bash(gh issue create \*)$'"
+check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *), Bash(skali-maintainer)' \
+    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view \*), Bash(gh issue create \*), Bash(skali-maintainer)$'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

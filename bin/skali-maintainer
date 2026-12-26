@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Prints the maintainer's GitHub name, the one new issues are assigned to, or
+# nothing when it is not set on this machine.
+#   skali-maintainer
+#
+# The name is in <config>/skali-agents/maintainer, see "The agents' account"
+# in the README. It is in bin/, which Claude Code puts on the PATH.
+set -uo pipefail
+
+# shellcheck source=../hooks/lib/agents-account.sh
+source "${BASH_SOURCE[0]%/*}/../hooks/lib/agents-account.sh" || exit 2
+maintainer_name

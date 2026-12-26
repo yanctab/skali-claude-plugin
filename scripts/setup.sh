@@ -24,3 +24,8 @@ echo ""
 echo "Install the skill-creator plugin in Claude Code (used to work on skills):"
 echo "  /plugin marketplace add claude-plugins-official/skill-creator"
 echo "  /plugin install skill-creator@skill-creator"
+
+echo ""
+echo "GitHub account that agent sessions use:"
+# a warning, not a failed setup: creating the account is a step for a person
+"$(dirname "$0")/../bin/skali-agents-account" || true
