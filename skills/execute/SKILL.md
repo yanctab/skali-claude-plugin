@@ -24,6 +24,9 @@ issue URL or number.
 1. Require a GitHub issue number or URL as argument. If none was
    supplied, stop and ask the developer for one.
 
+   `--draft` (optional) opens every pull request as a draft. A session
+   that works for an orchestrating session gets it; do not add it yourself.
+
 **Step 1a — Title-based dispatch**
 
 Fetch the issue title:
@@ -37,7 +40,8 @@ gh issue view <num-or-url> --json title --jq .title
   every run of non-alphanumeric characters with a single hyphen,
   and strip any leading or trailing hyphens. Then invoke the
   `loop-orchestrator` agent with the PRD URL and `prd-slug` (and
-  pass `--no-wait` only if the developer supplied it). Skip steps 2–5,
+  pass `--no-wait` only if the developer supplied it). Pass `--draft` on
+  to it, every time you invoke it, when you were given it. Skip steps 2–5,
   relay the agent's summary to the developer, and go on by its last
   line:
 
@@ -47,6 +51,9 @@ gh issue view <num-or-url> --json title --jq .title
     `loop-orchestrator` agent again for the same PRD: it reads the state
     from GitHub and takes the next slice. When it ends in another way,
     tell the developer and stop.
+    With `--draft`, do not ask the developer to merge: the orchestrating
+    session tells them when it has been tested. Wait for the merge in the
+    same way.
   - `Nothing ready` or `Loop complete`: say what the open slices wait
     for, or that the PRD can be closed, and stop.
 
@@ -57,8 +64,9 @@ gh issue view <num-or-url> --json title --jq .title
 - If the title does NOT begin with `PRD:`, fall through to step 2
   unchanged.
 
-2. Invoke the `issue-runner` agent with the issue reference. The agent
-   will:
+2. Invoke the `issue-runner` agent with the issue reference. Pass
+   `--draft` on to it when you were given it, and to `pr-creator` below.
+   The agent will:
    - Fetch the issue and reject it if it looks like a PRD (so `/execute`
      is never pointed at planning work directly in single-slice mode).
    - Create a branch, run the red-green-[refactor] loop per acceptance
@@ -77,5 +85,6 @@ gh issue view <num-or-url> --json title --jq .title
    final test and lint status, and the PR URL.
 
 5. Remind the developer to review and **squash-merge** the PR (per the
-   repo's merge convention). Do not wait for or act on the merge — a
+   repo's merge convention); with `--draft`, say instead that it is a
+   draft until it has been tested. Do not wait for or act on the merge — a
    separate `/execute` invocation handles the next issue.

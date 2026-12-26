@@ -22,7 +22,8 @@ Use the git log output to produce:
 - **title** — a short imperative summary (max 72 chars) drawn from the
   most recent commit subject, or from the branch name if no commits exist
   yet. If the user typed text after `/pr-creator` treat that text as the
-  title instead and skip the derivation.
+  title instead and skip the derivation. `--draft` is not part of the
+  title: it asks for a draft pull request.
 - **body** — a markdown summary with two sections:
 
   ```
@@ -48,6 +49,7 @@ Invoke the pr-creator agent with the confirmed title and body:
 Pass:
 - **title** — the confirmed PR title
 - **body** — the generated PR body
+- **`--draft`** — only if the user typed it
 
 ## Step 4 — Report
 

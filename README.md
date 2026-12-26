@@ -99,13 +99,17 @@ approve the slices before they are filed.
 and your other Claude sessions. It proposes which session takes which
 PRD, one PRD per session, so that they do not change the same files. After
 your yes it has each session run `/skali:execute` on its PRD, and it keeps
-you informed of what each one works on and what waits for you. It never
-implements or merges.
+you informed of what each one works on and what waits for you. It marks a
+worker's pull request ready when CI is green, there are no conflicts, a
+tester has tried it and no question is open, and only then tells you to
+merge it. It never implements or merges.
 
 **`/skali:worker [session]`** makes a session a worker: it waits for the
 orchestrating session, runs `/skali:execute` on the PRD or issue it is
-given, and reports its pull requests, questions and problems. You start
-each session in a shell of its own, in the repo, and follow it there:
+given, and reports its pull requests, questions and problems. Each of its
+pull requests is a draft until it is tested, so that it cannot be merged
+too early. You start each session in a shell of its own, in the repo, and
+follow it there:
 
 ```
 claude --name Skali-worker-1 --worktree worker-1 "/skali:worker"    # shell 1
@@ -144,8 +148,10 @@ and a squash-merge pull request. Pass a `PRD:`-titled issue to run the
 dispatch loop over its slices in dependency order: it opens one pull
 request, waits until you have merged it, and goes on with the next slice.
 It never merges, and it leaves slices by hand and slices with an open
-blocker alone. `--no-wait` skips the wait. Claude may start it itself, but
-only for an issue or PRD that you or the orchestrating session gave it.
+blocker alone. `--no-wait` skips the wait. `--draft` opens the pull
+requests as drafts, as a worker does; without it they are ready at once.
+Claude may start it itself, but only for an issue or PRD that you or the
+orchestrating session gave it.
 
 **`/skali:try [numbers]`** puts pull requests into the test environment,
 to use them before they are merged. It runs `just try <numbers>`, which
@@ -196,7 +202,7 @@ Subagents keep verbose output out of the main session:
   and the existing tiles, drafts the tile PRD.
 - **issue-slicer** — breaks a PRD into slices and files them.
 - **pr-creator** — checks for conflicts with main, pushes and opens the
-  pull request; it never rebases or force-pushes.
+  pull request, with `--draft` as a draft; it never rebases or force-pushes.
 - **pr-reviewer** — reviews a pull request and returns a verdict.
 - **test-runner** — runs `just test`, returns only the failures. It
   takes an optional scope and runs in the foreground with a 10-minute
@@ -461,11 +467,11 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs in every repo of the current repo's GitHub organisation, with the status of their open slices |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
-| `/skali:execute <issue>` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
+| `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
 | `/skali:review-pr <pr>` | Review a pull request; returns `approved`, `needs-fix` or `halt` with findings |
 | `/skali:commit` | Stage changes and create a conventional commit with approval |
-| `/skali:pr-creator` | Push the current branch and open a pull request |
+| `/skali:pr-creator [--draft]` | Push the current branch and open a pull request, or a draft |
 
 ---
 
