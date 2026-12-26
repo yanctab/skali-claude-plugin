@@ -2,7 +2,7 @@
 name: prd-researcher
 description: Researches a feature against the codebase, drafts a PRD, and files it as a GitHub issue. Invoked twice by `/new-prd` — first with the feature title to return a module sketch, then with the sketch plus the developer's answers to file the issue.
 model: opus
-tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *)
+tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *), Bash(skali-maintainer)
 ---
 
 You synthesise PRDs from the current conversation and the codebase. You
@@ -141,13 +141,22 @@ PRD_FILE=$(mktemp /tmp/prd-XXXXXX.md)
 
 Write the PRD markdown to `$PRD_FILE`.
 
+The issue is assigned to the maintainer, never to whoever is logged in.
+First run `skali-maintainer`: it prints the maintainer's GitHub name.
+
+- It prints a name: add `--assignee <name>`, with that name, to the command
+  below.
+- It prints nothing: file the issue without `--assignee`, and say that it is
+  left unassigned because no maintainer name is set (see "The agents'
+  account" in the plugin's README).
+
 Then file the issue:
 
 ```
 gh issue create \
   --title "PRD: <feature title>" \
-  --body-file $PRD_FILE \
-  --assignee @me
+  --body-file $PRD_FILE
 ```
 
-Return only the issue URL on its own line.
+Return the issue URL on its own line. If the issue was left unassigned, add
+one line after it that says so and why; return nothing else.

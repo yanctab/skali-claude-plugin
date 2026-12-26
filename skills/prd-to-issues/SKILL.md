@@ -41,3 +41,5 @@ integration layer. Requires a PRD issue number or URL as input.
 
 6. Invoke the agent with the enriched breakdown to file the issues in
    dependency order. Print the resulting issue URLs, one per line.
+   The agent assigns the slices to the maintainer set on this machine;
+   when it says that they were left unassigned, pass that on.

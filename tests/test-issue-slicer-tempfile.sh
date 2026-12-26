@@ -33,12 +33,12 @@ check_criterion "issue-slicer: mktemp invocation with slice-<N> template fragmen
 check_criterion "issue-slicer: --body-file uses shell variable form" \
     "grep -qE '\-\-body-file \"\\\$[A-Za-z_]+\"' '$ISSUE_SLICER_AGENT'"
 
-# Criterion 4: --title and --assignee @me are preserved on gh issue create line
+# Criterion 4: --title and the assignee are on the way to gh issue create
 check_criterion "issue-slicer: --title argument preserved on gh issue create line" \
     "grep -qE 'gh issue create.*--title' '$ISSUE_SLICER_AGENT'"
 
-check_criterion "issue-slicer: --assignee @me argument preserved on gh issue create line" \
-    "grep -qE 'gh issue create.*--assignee @me|--assignee @me.*gh issue create' '$ISSUE_SLICER_AGENT'"
+check_criterion "issue-slicer: the assignee is the maintainer named in the setting" \
+    "grep -q 'skali-maintainer' '$ISSUE_SLICER_AGENT' && grep -q -- '--assignee <name>' '$ISSUE_SLICER_AGENT'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

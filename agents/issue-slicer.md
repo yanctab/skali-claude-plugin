@@ -2,7 +2,7 @@
 name: issue-slicer
 description: Breaks a PRD GitHub issue into vertical-slice implementation issues and files them. Invoked by /prd-to-issues in four shapes — draft (fetch PRD, explore, propose breakdown), revise (update breakdown from developer notes), enrich (extract per-file interface context for approved slices), file (create issues in dependency order).
 model: opus
-tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *)
+tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *), Bash(skali-maintainer)
 ---
 
 You break PRDs into implementation issues using vertical tracer-bullet
@@ -170,12 +170,21 @@ Keep the "Designed with the frontend-design skill" criterion, verbatim,
 in every slice with a file under `frontend/` or `tiles/*/frontend/` in
 its Files list. Leave it out of every other slice.
 
+Every slice is assigned to the maintainer, never to whoever is logged in.
+Run `skali-maintainer` once: it prints the maintainer's GitHub name.
+
+- It prints a name: add `--assignee <name>`, with that name, to every
+  command below.
+- It prints nothing: file the slices without `--assignee`, and say that they
+  are left unassigned because no maintainer name is set (see "The agents'
+  account" in the plugin's README).
+
 For each slice, write the body to a unique temp file and file the issue:
 
 ```
 SLICE_BODY=$(mktemp -t slice-<N>.XXXXXX.md)
 # write the slice body content to $SLICE_BODY
-gh issue create --title "<slice title>" --body-file "$SLICE_BODY" --assignee @me
+gh issue create --title "<slice title>" --body-file "$SLICE_BODY"
 ```
 
 where `<N>` is the slice's number in the approved breakdown. Using
@@ -186,4 +195,5 @@ multi-line context+change format. Do NOT close or modify the parent PRD
 issue.
 
 Return the filed issue URLs as a list, one per line, in the same
-order the slices were presented.
+order the slices were presented. If they were left unassigned, add one line
+after the list that says so and why.

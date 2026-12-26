@@ -188,6 +188,34 @@ rm "$WORK/bin/just" "$WORK/bin/claude" "$WORK/bin/jq"
 check_criterion "setup warns for the maintainer's account and still succeeds" \
     "[ $CODE -eq 0 ] && grep -qi \"maintainer's account\" <<< \"\$OUT\""
 
+# --- who new issues are assigned to ---
+new_home "" the-maintainer
+check_criterion 'skali-maintainer prints the name set' \
+    '[ "$(isolated bash "$ROOT/bin/skali-maintainer")" = the-maintainer ]'
+printf '@the-maintainer\r\n' > "$H/.config/skali-agents/maintainer"
+check_criterion 'a name written with @ is the same name' \
+    '[ "$(isolated bash "$ROOT/bin/skali-maintainer")" = the-maintainer ]'
+printf 'a name; rm -rf x\n' > "$H/.config/skali-agents/maintainer"
+check_criterion 'what cannot be a GitHub name counts as not set' \
+    '[ -z "$(isolated bash "$ROOT/bin/skali-maintainer")" ]'
+new_home "" ""
+check_criterion 'without the setting skali-maintainer prints nothing and succeeds' \
+    'out="$(isolated bash "$ROOT/bin/skali-maintainer" 2>&1)" && [ -z "$out" ]'
+
+check_criterion 'no skill, command or agent assigns to @me' \
+    '! grep -rn "@me" agents skills commands'
+for f in agents/issue-slicer.md agents/prd-researcher.md agents/tile-researcher.md \
+    skills/new-prd/SKILL.md skills/new-tile/SKILL.md; do
+    check_criterion "$f assigns to the maintainer, and says when the issue is unassigned" \
+        "grep -q 'skali-maintainer' $f && grep -q -- '--assignee <name>' $f && grep -q 'unassigned' $f"
+done
+for f in agents/issue-slicer.md agents/prd-researcher.md agents/tile-researcher.md; do
+    check_criterion "$f may run skali-maintainer" \
+        "grep -q '^tools:.*Bash(skali-maintainer)' $f"
+done
+check_criterion 'prd-to-issues passes the note about unassigned issues on' \
+    "grep -q 'unassigned' skills/prd-to-issues/SKILL.md"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All agents' account tests passed."

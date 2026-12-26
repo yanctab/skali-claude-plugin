@@ -51,16 +51,26 @@ If not found, report "Error: no H1 heading found in file" and halt without filin
 
 ### Step 2.4 — File the issue
 
+The issue is assigned to the maintainer, never to whoever is logged in.
+First run `skali-maintainer`: it prints the maintainer's GitHub name.
+
+- It prints a name: add `--assignee <name>`, with that name, to the command
+  below.
+- It prints nothing: file the issue without `--assignee`, and say that it is
+  left unassigned because no maintainer name is set (see "The agents'
+  account" in the plugin's README).
+
 Execute the command:
 ```
-gh issue create --title "PRD: <extracted-title>" --body-file <absolute-path-to-file> --assignee @me
+gh issue create --title "PRD: <extracted-title>" --body-file <absolute-path-to-file>
 ```
 
 Use the absolute path to the file. Capture the command output.
 
 ### Step 2.5 — Report result
 
-Extract the issue URL from the command output (a line like `https://github.com/...`). Print only this URL.
+Extract the issue URL from the command output (a line like `https://github.com/...`). Print only this URL, followed by the note when the issue was left
+unassigned.
 
 ## Synthesis-mode (when no argument or argument is not a `.md` file)
 
@@ -95,4 +105,5 @@ the issue URL.
 
 ### Step 3.5 — Report result
 
-Print the returned issue URL.
+Print the returned issue URL, and pass on a note that the issue was left
+unassigned.

@@ -86,13 +86,23 @@ fails.
 
 ### Step 2.4 — File the issue
 
+The issue is assigned to the maintainer, never to whoever is logged in.
+First run `skali-maintainer`: it prints the maintainer's GitHub name.
+
+- It prints a name: add `--assignee <name>`, with that name, to the command
+  below.
+- It prints nothing: file the issue without `--assignee`, and say that it is
+  left unassigned because no maintainer name is set (see "The agents'
+  account" in the plugin's README).
+
 ```
-gh issue create --title "PRD: tile <id>" --body-file <absolute-path-to-file> --assignee @me
+gh issue create --title "PRD: tile <id>" --body-file <absolute-path-to-file>
 ```
 
 ### Step 2.5 — Report result
 
-Print only the issue URL from the command output.
+Print only the issue URL from the command output, followed by the note when
+the issue was left unassigned.
 
 ## Synthesis-mode
 
@@ -157,5 +167,6 @@ the issue URL.
 
 ### Step 3.6 — Report result
 
-Print the returned issue URL, then one line with the next step:
+Print the returned issue URL, pass on a note that the issue was left
+unassigned, then one line with the next step:
 `/skali:prd-to-issues <issue>` to break the tile into slices.
