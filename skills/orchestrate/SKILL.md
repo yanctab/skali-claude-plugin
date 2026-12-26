@@ -31,6 +31,9 @@ belongs to before you name it.
 
 - **One PRD per session, and one session per PRD.** A session stays with
   its PRD until its ready slices run out.
+- A single issue may also go to a session, for example a fix outside the
+  PRDs or one slice that others wait for. Prefer the session whose PRD it
+  is closest to; it goes back to its own PRD afterwards.
 - Give a session the PRD it already knows, when it has one.
 - Only slices that are `ready` can be started. A slice marked
   `(by hand)` is for the developer.
@@ -52,6 +55,7 @@ After the developer's yes, send each session one message:
 
 - Ask it to run `skali:execute` with the number of its PRD. It then does
   the PRD's slices one at a time and goes on by itself after each merge.
+  For a single issue, give the number of that issue.
 - Say that the developer approved this PRD for this session, what the
   other sessions work on, and which files or shared things to stay away
   from.
@@ -60,7 +64,7 @@ After the developer's yes, send each session one message:
 
 A session that already works on something finishes that first.
 
-Pass on only what the developer approved: a PRD for a session. For
+Pass on only what the developer approved: a PRD or an issue for a session. For
 anything else that needs a yes, such as a merge or a deletion, the
 session asks the developer itself. Never ask for `--no-wait`.
 
