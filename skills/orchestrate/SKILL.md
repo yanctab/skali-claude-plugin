@@ -18,8 +18,8 @@ and the developer change it while you are not looking.
 - Run `${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh` for the open PRDs and
   the status of their slices.
 - `gh pr list` for open pull requests. A worker's is a draft while it waits
-  for CI, a test, a fix or an answer, and ready when the developer can
-  merge it.
+  for CI, a fix or an answer, and ready when the developer can merge it.
+  Nobody tests it before the merge.
 - ListAgents for the other sessions, and `git worktree list` for the
   branches they are on. A branch with a PRD's slug in its name shows
   what a session is working on.
@@ -92,12 +92,16 @@ Above it, say what changed. Below it, list the pull requests to merge,
 with links, never a draft among them, and the other things only the
 developer can do. When a session is free, suggest its next PRD and ask.
 
-**A session for testing.** When one of the sessions is the tester, ask it to
-run `skali:tester` on each pull request that changes a page, a command or
-the deployment, before the developer merges it. Send one pull request at a
-time, the one that others wait for first, and say whether the local
-cluster is free. Send faults to the session that wrote the code. The
-tester gets no PRD.
+**A session for testing.** Testers do not test before the merge. When one
+of the sessions is the tester and a merged pull request changes a page, a
+command or the deployment, ask it to run `skali:tester` on the deployed
+image in the test environment, on the latest `main`, once that image is
+there. It tries only what the automated tests do not cover: what the pull
+requests said was not verified. Send one at a time, the one that others
+wait for first. A fault found there becomes a new issue or a fix pull
+request: send it to the session that wrote the code, and ask the developer
+before an issue is filed. A version goes to production only after a tester
+has tried it. The tester gets no PRD.
 
 **Marking a pull request ready.** Workers open theirs as drafts, which
 GitHub does not let anyone merge. You alone mark one ready, with
@@ -105,16 +109,13 @@ GitHub does not let anyone merge. You alone mark one ready, with
 
 - CI is green on the newest commit, and there are no conflicts with `main`:
   `gh pr view <n> --json isDraft,headRefOid,mergeable,statusCheckRollup`
-- a tester has tried what can be seen or run, on that commit or on one
-  that differs only in what cannot be seen, and found no fault that has to
-  be fixed first
 - no question to the developer is open
 
-Only then tell the developer that it is ready to merge, with the link, the
-commit, the tester's verdict and what nobody has tested. When there is no
-tester, say so and what was not tried, and let the developer choose: mark
-it ready after their yes. When you hear of a fault in one that is ready,
-turn it back with `gh pr ready <n> --undo` and tell the developer.
+That is enough: nobody tests it before the merge. Only then tell the
+developer that it is ready to merge, with the link, the commit and what was
+not verified, which is what the tester tries after the merge. When you hear
+of a fault in one that is ready, turn it back with `gh pr ready <n> --undo`
+and tell the developer.
 
 - A PRD whose slices are all closed can be closed: ask the developer.
 - A PRD with only a check by hand left: suggest moving that check to the

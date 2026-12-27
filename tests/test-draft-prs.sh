@@ -60,13 +60,23 @@ done
 check_criterion "no agent on the way is told to mark it ready" \
     "! grep -qF 'gh pr ready' $EXECUTE $LOOP $RUNNER $CREATOR"
 for condition in 'CI is green on the newest commit' 'there are no conflicts' \
-    'a tester has tried what can be seen or run' 'no question to the developer is open'; do
+    'no question to the developer is open'; do
     check_criterion "it is marked ready only when: $condition" "says $ORCHESTRATE '$condition'"
 done
+check_criterion "and that is enough: nobody tests it before the merge" \
+    "says $ORCHESTRATE 'That is enough: nobody tests it before the merge.' && ! says $ORCHESTRATE 'a tester has tried what can be seen or run'"
+check_criterion "the developer still hears what was not verified" \
+    "says $ORCHESTRATE 'and what was not verified'"
+check_criterion "a worker's draft does not wait for a test" \
+    "! says $WORKER 'before it is tested' && ! says $EXECUTE 'until it has been tested' && ! says $EXECUTE 'when it has been tested'"
+check_criterion "a worker still reports what was not verified" \
+    "says $WORKER 'what was not verified'"
 check_criterion "the developer hears of it only then" \
     "says $ORCHESTRATE 'Only then tell the developer that it is ready to merge'"
-check_criterion "the README says that a worker's pull request is a draft" \
-    "says README.md 'a draft until it is tested'"
+check_criterion "the README says that a worker's pull request is a draft until CI is green" \
+    "says README.md 'a draft until CI is green' && ! says README.md 'a draft until it is tested'"
+check_criterion "the README says that testers try it after the merge" \
+    "says README.md 'Testers do not test before the merge'"
 check_criterion "and names --draft for execute and pr-creator" \
     "grep -qF '/skali:execute <issue> [--draft]' README.md && grep -qF '/skali:pr-creator [--draft]' README.md"
 

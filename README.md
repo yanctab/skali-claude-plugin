@@ -100,15 +100,15 @@ and your other Claude sessions. It proposes which session takes which
 PRD, one PRD per session, so that they do not change the same files. After
 your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It marks a
-worker's pull request ready when CI is green, there are no conflicts, a
-tester has tried it and no question is open, and only then tells you to
-merge it. It never implements or merges.
+worker's pull request ready when CI is green, there are no conflicts and
+no question is open, and only then tells you to merge it. Testers do not
+test before the merge. It never implements or merges.
 
 **`/skali:worker [session]`** makes a session a worker: it waits for the
 orchestrating session, runs `/skali:execute` on the PRD or issue it is
 given, and reports its pull requests, questions and problems. Each of its
-pull requests is a draft until it is tested, so that it cannot be merged
-too early. You start each session in a shell of its own, in the repo, and
+pull requests is a draft until CI is green, so that it cannot be merged
+too early, and says what was not verified. You start each session in a shell of its own, in the repo, and
 follow it there:
 
 ```
@@ -127,8 +127,12 @@ a person would: it runs that commit with a database of its own, opens the
 pages in a browser on a wide screen and a phone, runs the commands, and
 reports what works, what does not and what it could not test, with
 screenshots. It changes no code and writes nothing on GitHub. With
-`/skali:orchestrate`, keep one session as the tester; the orchestrating
-session sends it the pull requests that change something you can see or run.
+`/skali:orchestrate`, keep one session as the tester. Testers do not test
+before the merge: the orchestrating session sends it merged pull requests
+that change something you can see or run, and it tries the deployed image
+in the test environment, on the latest `main`, but only what the automated
+tests do not cover. A fault found there becomes a new issue or a fix pull
+request. A version goes to production after a tester has tried it.
 
 **`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
 organisation that owns the current repo: how many slices are done, and

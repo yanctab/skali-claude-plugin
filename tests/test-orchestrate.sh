@@ -36,10 +36,16 @@ check_criterion "the sessions execute a PRD each" \
     "says 'Ask it to run \`skali:execute\` with the number of its PRD.'"
 check_criterion "the developer sees what each session works on" \
     "says '| Session | PRD | Now | Done | Waits for |'"
-check_criterion "the tester gets the pull requests that can be seen or run" \
-    "says 'run \`skali:tester\` on each pull request that changes a page, a command or the deployment'"
-check_criterion "without a tester the developer chooses" \
-    "says 'When there is no tester, say so and what was not tried, and let the developer choose'"
+check_criterion "testers do not test before the merge" \
+    "says 'Testers do not test before the merge.'"
+check_criterion "the tester tries the deployed image in the test environment on the latest main" \
+    "says 'the deployed image in the test environment, on the latest \`main\`'"
+check_criterion "and only what the automated tests do not cover" \
+    "says 'only what the automated tests do not cover'"
+check_criterion "a fault found there becomes a new issue or a fix pull request" \
+    "says 'becomes a new issue or a fix pull request'"
+check_criterion "a version goes to production after a tester has tried it" \
+    "says 'A version goes to production only after a tester has tried it.'"
 check_criterion "it does not implement or merge" \
     "says 'You do not implement slices, and you do not merge.'"
 for f in $SKILL $COMMAND; do
