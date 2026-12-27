@@ -44,6 +44,14 @@ check_criterion "and only what the automated tests do not cover" \
     "says 'only what the automated tests do not cover'"
 check_criterion "a fault found there becomes a new issue or a fix pull request" \
     "says 'becomes a new issue or a fix pull request'"
+check_criterion "the tester's round comes once per PRD, before it is closed" \
+    "says 'round comes once per PRD, when all its slices are merged and before the PRD is closed.'"
+check_criterion "a PRD is closed only after that round" \
+    "says 'can be closed after the tester'"
+check_criterion "a single issue gets no round of its own" \
+    "says 'A single issue outside a PRD gets no round of its own'"
+check_criterion "what only a person can check goes to the developer" \
+    "says 'What only a person can check goes to the developer.'"
 check_criterion "a version goes to production after a tester has tried it" \
     "says 'A version goes to production only after a tester has tried it.'"
 check_criterion "it does not implement or merge" \

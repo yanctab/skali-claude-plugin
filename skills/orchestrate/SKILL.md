@@ -92,16 +92,21 @@ Above it, say what changed. Below it, list the pull requests to merge,
 with links, never a draft among them, and the other things only the
 developer can do. When a session is free, suggest its next PRD and ask.
 
-**A session for testing.** Testers do not test before the merge. When one
-of the sessions is the tester and a merged pull request changes a page, a
-command or the deployment, ask it to run `skali:tester` on the deployed
-image in the test environment, on the latest `main`, once that image is
-there. It tries only what the automated tests do not cover: what the pull
-requests said was not verified. Send one at a time, the one that others
-wait for first. A fault found there becomes a new issue or a fix pull
-request: send it to the session that wrote the code, and ask the developer
-before an issue is filed. A version goes to production only after a tester
-has tried it. The tester gets no PRD.
+**A session for testing.** Testers do not test before the merge. The
+tester's round comes once per PRD, when all its slices are merged and
+before the PRD is closed. Then have the test environment updated to the
+latest `main`, and ask the tester to run `skali:tester` with the PRD's
+number. It goes through the whole PRD on the deployed image in the test
+environment, on the latest `main`: its user stories and what the pull
+requests said was not verified, but only what the automated tests do not
+cover and a session can test. What only a person can check goes to the
+developer. Send one PRD at a time, the one that others wait for first. A
+fault found there becomes a new issue or a fix pull request: send it to the
+session that wrote the code, and ask the developer before an issue is
+filed. A single issue outside a PRD gets no round of its own: it is looked
+at in the next round, or when the developer asks. A version goes to
+production only after a tester has tried it. The tester works on no PRD of
+its own.
 
 **Marking a pull request ready.** Workers open theirs as drafts, which
 GitHub does not let anyone merge. You alone mark one ready, with
@@ -117,7 +122,8 @@ not verified, which is what the tester tries after the merge. When you hear
 of a fault in one that is ready, turn it back with `gh pr ready <n> --undo`
 and tell the developer.
 
-- A PRD whose slices are all closed can be closed: ask the developer.
+- A PRD whose slices are all closed can be closed after the tester's
+  round, when its faults are fixed or have an issue: ask the developer.
 - A PRD with only a check by hand left: suggest moving that check to the
   PRD for checks by hand, if the repo has one, and closing the PRD.
 - When ready work runs out, suggest what to plan next:

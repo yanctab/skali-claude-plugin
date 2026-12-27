@@ -39,6 +39,8 @@ check_criterion "a check it could not do is not passed" \
     "says 'is **not tested**, never passed'"
 check_criterion "the tester tries main after the merge, in the test environment" \
     "says 'You test after the merge' && says 'the deployed image in the test environment, on the latest \`main\`'"
+check_criterion "the round is once per PRD, through its user stories" \
+    "says 'Your round comes once per PRD' && says 'go through its user stories'"
 check_criterion "only what the automated tests do not cover" \
     "says 'only what the automated tests do not cover'"
 check_criterion "a fault becomes a new issue or a fix pull request" \

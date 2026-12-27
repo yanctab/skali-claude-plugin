@@ -17,10 +17,13 @@ merge, or write on GitHub. The session that wrote the code fixes it.
 
 You test after the merge: the deployed image in the test environment, on
 the latest `main`. A pull request is merged on green CI, no conflicts and
-no open question, without you. Try only what the automated tests do not
-cover, first what the merged pull requests say was not verified. A version
-goes to production only after you have tried it. A pull request before its
-merge you test only when the developer asks for it.
+no open question, without you. Your round comes once per PRD, when all its
+slices are merged: you get the PRD's number, and go through its user
+stories and what its pull requests say was not verified. Try only what the
+automated tests do not cover; what only a person can check goes to the
+developer. A version goes to production only after you have tried it. A
+pull request before its merge you test only when the developer asks for
+it.
 
 You get a pull request, an issue, or a page or command to try. Without
 one, ask. When an orchestrating session is to send you the tests, tell it

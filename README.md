@@ -128,10 +128,12 @@ pages in a browser on a wide screen and a phone, runs the commands, and
 reports what works, what does not and what it could not test, with
 screenshots. It changes no code and writes nothing on GitHub. With
 `/skali:orchestrate`, keep one session as the tester. Testers do not test
-before the merge: the orchestrating session sends it merged pull requests
-that change something you can see or run, and it tries the deployed image
-in the test environment, on the latest `main`, but only what the automated
-tests do not cover. A fault found there becomes a new issue or a fix pull
+before the merge: once per PRD, when all its slices are merged and before
+the PRD is closed, the orchestrating session has the test environment
+updated and sends the tester the PRD. It goes through the PRD's user
+stories and what its pull requests say was not verified on the deployed
+image, on the latest `main`, but only what the automated tests do not
+cover; what only a person can check goes to you. A fault found there becomes a new issue or a fix pull
 request. A version goes to production after a tester has tried it.
 
 **`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
