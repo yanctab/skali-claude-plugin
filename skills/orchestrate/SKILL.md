@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(gh pr ready *), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(gh pr ready *), Bash(gh pr edit * --add-reviewer *), Bash(skali-maintainer), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -116,8 +116,14 @@ GitHub does not let anyone merge. You alone mark one ready, with
   `gh pr view <n> --json isDraft,headRefOid,mergeable,statusCheckRollup`
 - no question to the developer is open
 
-That is enough: nobody tests it before the merge. Only then tell the
-developer that it is ready to merge, with the link, the commit and what was
+That is enough: nobody tests it before the merge. When you mark it ready,
+also ask the maintainer for a review, since a pull request of the agents'
+account is not in their own list. First run `skali-maintainer`: it prints
+the maintainer's GitHub name. Then run
+`gh pr edit <n> --add-reviewer <name>`, with that name. When no maintainer
+name is set, or the pull request was opened by the maintainer's own
+account, which GitHub refuses, go on without a reviewer, and say so. Only
+then tell the developer that it is ready to merge, with the link, the commit and what was
 not verified, which is what the tester tries after the merge. When you hear
 of a fault in one that is ready, turn it back with `gh pr ready <n> --undo`
 and tell the developer.

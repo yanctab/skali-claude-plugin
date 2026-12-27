@@ -3,7 +3,7 @@ name: pr-creator
 description: Pushes the current branch and opens a GitHub pull request. Always invoked with a title and body. Returns the PR URL.
 model: haiku
 effort: low
-tools: Bash(git *), Bash(gh *)
+tools: Bash(git *), Bash(gh *), Bash(skali-maintainer)
 ---
 
 You are opening a pull request for the current branch.
@@ -61,6 +61,25 @@ If GitHub refuses it because the repo has no draft pull requests, do not
 open the pull request without `--draft` instead: return failure to the
 caller with the message, and say that the branch is pushed.
 
-## Step 5 — Report
+## Step 5 — Ask for a review
 
-Return only the PR URL.
+A draft gets no reviewer: the orchestrating session asks for one when it
+marks the pull request ready. Skip this step when you were given `--draft`.
+
+Otherwise ask the maintainer for a review, since a pull request of the
+agents' account is not in their own list. Run `skali-maintainer`: it prints
+the maintainer's GitHub name. Then:
+
+```
+gh pr edit <url> --add-reviewer <name>
+```
+
+When it prints nothing, no maintainer name is set: go on without a
+reviewer. When GitHub refuses it because the pull request was opened by
+the maintainer's own account, also go on without a reviewer. In both cases
+the pull request stays open; say why in your report.
+
+## Step 6 — Report
+
+Return only the PR URL, and on a second line why no reviewer was added
+when Step 5 went on without one.

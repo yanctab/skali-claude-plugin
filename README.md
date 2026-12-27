@@ -196,6 +196,13 @@ Issues that skills file (PRDs and slices) are assigned to the maintainer by
 name, never to whoever is logged in. Without the name they are left
 unassigned, and the skill says so.
 
+Since a pull request of the agents' account is not in the maintainer's own
+list, the maintainer is asked for a review on each one: by `pr-creator`
+when it opens one that is not a draft, and by the orchestrating session
+when it marks a draft ready. A draft gets no reviewer before that. Without
+the name, or on a pull request that the maintainer's own account opened
+(GitHub refuses that), it goes on without a reviewer and says so.
+
 ### Context management
 
 Subagents keep verbose output out of the main session:
@@ -348,7 +355,7 @@ printf '%s\n' YOUR_GITHUB_NAME > ~/.config/skali-agents/maintainer
 ```
 
 `YOUR_GITHUB_NAME` is the maintainer's login, not the agents'. New issues
-are assigned to it, and the check warns when a session is on it. With
+are assigned to it, pull requests ask it for a review, and the check warns when a session is on it. With
 `XDG_CONFIG_HOME` set, both are under that folder instead of `~/.config`.
 Neither file belongs in a repo.
 
