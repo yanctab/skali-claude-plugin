@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(gh pr ready *), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(gh pr ready *), Bash(gh pr edit * --add-reviewer *), Bash(skali-maintainer), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -18,8 +18,8 @@ and the developer change it while you are not looking.
 - Run `${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh` for the open PRDs and
   the status of their slices.
 - `gh pr list` for open pull requests. A worker's is a draft while it waits
-  for CI, a test, a fix or an answer, and ready when the developer can
-  merge it.
+  for CI, a fix or an answer, and ready when the developer can merge it.
+  Nobody tests it before the merge.
 - ListAgents for the other sessions, and `git worktree list` for the
   branches they are on. A branch with a PRD's slug in its name shows
   what a session is working on.
@@ -92,12 +92,21 @@ Above it, say what changed. Below it, list the pull requests to merge,
 with links, never a draft among them, and the other things only the
 developer can do. When a session is free, suggest its next PRD and ask.
 
-**A session for testing.** When one of the sessions is the tester, ask it to
-run `skali:tester` on each pull request that changes a page, a command or
-the deployment, before the developer merges it. Send one pull request at a
-time, the one that others wait for first, and say whether the local
-cluster is free. Send faults to the session that wrote the code. The
-tester gets no PRD.
+**A session for testing.** Testers do not test before the merge. The
+tester's round comes once per PRD, when all its slices are merged and
+before the PRD is closed. Then have the test environment updated to the
+latest `main`, and ask the tester to run `skali:tester` with the PRD's
+number. It goes through the whole PRD on the deployed image in the test
+environment, on the latest `main`: its user stories and what the pull
+requests said was not verified, but only what the automated tests do not
+cover and a session can test. What only a person can check goes to the
+developer. Send one PRD at a time, the one that others wait for first. A
+fault found there becomes a new issue or a fix pull request: send it to the
+session that wrote the code, and ask the developer before an issue is
+filed. A single issue outside a PRD gets no round of its own: it is looked
+at in the next round, or when the developer asks. A version goes to
+production only after a tester has tried it. The tester works on no PRD of
+its own.
 
 **Marking a pull request ready.** Workers open theirs as drafts, which
 GitHub does not let anyone merge. You alone mark one ready, with
@@ -105,18 +114,22 @@ GitHub does not let anyone merge. You alone mark one ready, with
 
 - CI is green on the newest commit, and there are no conflicts with `main`:
   `gh pr view <n> --json isDraft,headRefOid,mergeable,statusCheckRollup`
-- a tester has tried what can be seen or run, on that commit or on one
-  that differs only in what cannot be seen, and found no fault that has to
-  be fixed first
 - no question to the developer is open
 
-Only then tell the developer that it is ready to merge, with the link, the
-commit, the tester's verdict and what nobody has tested. When there is no
-tester, say so and what was not tried, and let the developer choose: mark
-it ready after their yes. When you hear of a fault in one that is ready,
-turn it back with `gh pr ready <n> --undo` and tell the developer.
+That is enough: nobody tests it before the merge. When you mark it ready,
+also ask the maintainer for a review, since a pull request of the agents'
+account is not in their own list. First run `skali-maintainer`: it prints
+the maintainer's GitHub name. Then run
+`gh pr edit <n> --add-reviewer <name>`, with that name. When no maintainer
+name is set, or the pull request was opened by the maintainer's own
+account, which GitHub refuses, go on without a reviewer, and say so. Only
+then tell the developer that it is ready to merge, with the link, the commit and what was
+not verified, which is what the tester tries after the merge. When you hear
+of a fault in one that is ready, turn it back with `gh pr ready <n> --undo`
+and tell the developer.
 
-- A PRD whose slices are all closed can be closed: ask the developer.
+- A PRD whose slices are all closed can be closed after the tester's
+  round, when its faults are fixed or have an issue: ask the developer.
 - A PRD with only a check by hand left: suggest moving that check to the
   PRD for checks by hand, if the repo has one, and closing the PRD.
 - When ready work runs out, suggest what to plan next:

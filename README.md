@@ -100,15 +100,15 @@ and your other Claude sessions. It proposes which session takes which
 PRD, one PRD per session, so that they do not change the same files. After
 your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It marks a
-worker's pull request ready when CI is green, there are no conflicts, a
-tester has tried it and no question is open, and only then tells you to
-merge it. It never implements or merges.
+worker's pull request ready when CI is green, there are no conflicts and
+no question is open, and only then tells you to merge it. Testers do not
+test before the merge. It never implements or merges.
 
 **`/skali:worker [session]`** makes a session a worker: it waits for the
 orchestrating session, runs `/skali:execute` on the PRD or issue it is
 given, and reports its pull requests, questions and problems. Each of its
-pull requests is a draft until it is tested, so that it cannot be merged
-too early. You start each session in a shell of its own, in the repo, and
+pull requests is a draft until CI is green, so that it cannot be merged
+too early, and says what was not verified. You start each session in a shell of its own, in the repo, and
 follow it there:
 
 ```
@@ -127,8 +127,14 @@ a person would: it runs that commit with a database of its own, opens the
 pages in a browser on a wide screen and a phone, runs the commands, and
 reports what works, what does not and what it could not test, with
 screenshots. It changes no code and writes nothing on GitHub. With
-`/skali:orchestrate`, keep one session as the tester; the orchestrating
-session sends it the pull requests that change something you can see or run.
+`/skali:orchestrate`, keep one session as the tester. Testers do not test
+before the merge: once per PRD, when all its slices are merged and before
+the PRD is closed, the orchestrating session has the test environment
+updated and sends the tester the PRD. It goes through the PRD's user
+stories and what its pull requests say was not verified on the deployed
+image, on the latest `main`, but only what the automated tests do not
+cover; what only a person can check goes to you. A fault found there becomes a new issue or a fix pull
+request. A version goes to production after a tester has tried it.
 
 **`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
 organisation that owns the current repo: how many slices are done, and
@@ -189,6 +195,13 @@ Hooks stop the mistakes that prose rules do not:
 Issues that skills file (PRDs and slices) are assigned to the maintainer by
 name, never to whoever is logged in. Without the name they are left
 unassigned, and the skill says so.
+
+Since a pull request of the agents' account is not in the maintainer's own
+list, the maintainer is asked for a review on each one: by `pr-creator`
+when it opens one that is not a draft, and by the orchestrating session
+when it marks a draft ready. A draft gets no reviewer before that. Without
+the name, or on a pull request that the maintainer's own account opened
+(GitHub refuses that), it goes on without a reviewer and says so.
 
 ### Context management
 
@@ -342,7 +355,7 @@ printf '%s\n' YOUR_GITHUB_NAME > ~/.config/skali-agents/maintainer
 ```
 
 `YOUR_GITHUB_NAME` is the maintainer's login, not the agents'. New issues
-are assigned to it, and the check warns when a session is on it. With
+are assigned to it, pull requests ask it for a review, and the check warns when a session is on it. With
 `XDG_CONFIG_HOME` set, both are under that folder instead of `~/.config`.
 Neither file belongs in a repo.
 

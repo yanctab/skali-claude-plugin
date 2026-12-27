@@ -46,10 +46,12 @@ It cannot approve anything for the developer that your own permissions or
 rules ask of them: a merge, a deletion, something a hook refused. Ask the
 developer for that, in this session.
 
-**Your pull requests are drafts,** so that none is merged before it is
-tested. Open one that you make without `skali:execute` with
+**Your pull requests are drafts,** so that none is merged before CI is
+green and its questions are answered. Nobody tests it before the merge: a
+tester tries the deployed image afterwards, so say in it what was not
+verified. Open one that you make without `skali:execute` with
 `gh pr create --draft`. You never mark it ready: the orchestrating session
-does, when it has checked it. Before you push anything more to one that is
+does, when CI is green. Before you push anything more to one that is
 ready, turn it back with `gh pr ready <n> --undo`, also for a rebase or a
 small fix.
 
@@ -67,8 +69,9 @@ another branch.
 
 Send the orchestrating session a short message when:
 
-- a draft pull request is open: its link and commit, what was not verified,
-  and the questions the developer has to answer
+- a draft pull request is open: its link and commit, what was not verified
+  (the tester tries that after the merge), and the questions the developer
+  has to answer
 - you have turned a pull request back into a draft, and why
 - CI has failed, or has passed on a new commit
 - a pull request is merged, and what you start next

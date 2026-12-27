@@ -37,6 +37,14 @@ check_criterion "it looks at its screenshots" "says 'open it and look at it'"
 check_criterion "it tests on a phone" "says 'on a phone (375 px)'"
 check_criterion "a check it could not do is not passed" \
     "says 'is **not tested**, never passed'"
+check_criterion "the tester tries main after the merge, in the test environment" \
+    "says 'You test after the merge' && says 'the deployed image in the test environment, on the latest \`main\`'"
+check_criterion "the round is once per PRD, through its user stories" \
+    "says 'Your round comes once per PRD' && says 'go through its user stories'"
+check_criterion "only what the automated tests do not cover" \
+    "says 'only what the automated tests do not cover'"
+check_criterion "a fault becomes a new issue or a fix pull request" \
+    "says 'becomes a new issue or a fix pull request'"
 check_criterion "a report names the commit" "says 'what was tested, the commit, and the verdict'"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:tester [pull request]\` |' README.md"
 

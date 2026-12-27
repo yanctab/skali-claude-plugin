@@ -27,8 +27,8 @@ get_frontmatter() {
 
 # ── pr-creator: only git push and gh pr create are used ──────────────────────
 
-check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *)' \
-    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Bash(git \*), Bash(gh \*)$'"
+check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *), Bash(skali-maintainer)' \
+    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Bash(git \*), Bash(gh \*), Bash(skali-maintainer)$'"
 
 # ── test-runner: just test (plain or scoped), just selftest, just --dump ─────
 

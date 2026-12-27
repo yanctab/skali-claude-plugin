@@ -52,7 +52,7 @@ gh issue view <num-or-url> --json title --jq .title
     from GitHub and takes the next slice. When it ends in another way,
     tell the developer and stop.
     With `--draft`, do not ask the developer to merge: the orchestrating
-    session tells them when it has been tested. Wait for the merge in the
+    session tells them when CI is green and nothing is open. Wait for the merge in the
     same way.
   - `Nothing ready` or `Loop complete`: say what the open slices wait
     for, or that the PRD can be closed, and stop.
@@ -86,5 +86,5 @@ gh issue view <num-or-url> --json title --jq .title
 
 5. Remind the developer to review and **squash-merge** the PR (per the
    repo's merge convention); with `--draft`, say instead that it is a
-   draft until it has been tested. Do not wait for or act on the merge — a
+   draft until the orchestrating session marks it ready. Do not wait for or act on the merge — a
    separate `/execute` invocation handles the next issue.
