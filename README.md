@@ -208,7 +208,8 @@ The skills that plan and build call one program for both, `skali-work`:
 On Gitea the plan covers every repo of the project, so a story has a label
 with the repo that it changes, such as `repo/skali`. It gets that of the repo
 it was planned in, or another one with `--repo`. A session can only start
-stories of the repo it is in.
+stories of the repo it is in. The list of PRDs shows the repos of each, taken
+from its stories.
 
 A second label says what it is: `type/story` for something new or changed,
 `type/bug` for a fault, or `type/test` for a manual test of finished work.

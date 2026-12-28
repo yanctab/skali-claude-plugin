@@ -601,19 +601,22 @@ gitea_feature_list() {
     features="$(pages "repos/$plan/milestones?state=open")"
     find_board
     here="$(places)"
-    # without the texts: together they are too long for an argument
-    issues="$(pages "repos/$plan/issues?state=open&type=issues&limit=50" | jq 'map({number, milestone: {id: .milestone.id}})')"
-    jq -r --arg owner "${plan%%/*}" --arg address "$address" --argjson issues "$issues" --argjson here "$here" '
-        ($issues | map({feature: .milestone.id, place: ($here[.number | tostring] // "todo")})) as $stories
+    # the closed ones too: a feature changes their repos as well
+    issues="$(pages "repos/$plan/issues?state=all&type=issues&limit=50")"
+    # as a file: the texts together are too long for an argument
+    jq -r --arg owner "${plan%%/*}" --arg address "$address" --slurpfile issues <(echo "$issues") --argjson here "$here" "$jq_repo"'
+        ($issues[0] | map({feature: .milestone.id, repo: repo, open: (.state == "open"),
+            place: ($here[.number | tostring] // "todo")})) as $stories
         | if . == [] then "No open PRDs in \($owner)." else
         "\(length) open PRD(s) in \($owner)", "",
-        "| PRD | Title | Slices done | Open slices | Updated |", "|---|---|---|---|---|",
+        "| PRD | Title | Repos | Slices done | Open slices | Updated |", "|---|---|---|---|---|---|",
         (sort_by(.updated_at) | reverse | .[] | .id as $f
             | "| [F\($f)](\($address)/\($f)) | \(.title | gsub("\\|"; "\\|")) | "
+              + ([$stories[] | select(.feature == $f) | .repo // empty] | unique | if . == [] then "–" else join(", ") end) + " | "
               + (if .open_issues + .closed_issues == 0 then "no slices"
                  else "\(.closed_issues) of \(.open_issues + .closed_issues)" end) + " | "
               + ([("to-test", "in-progress", "todo", "done") as $place
-                    | ($stories | map(select(.feature == $f and .place == $place)) | length)
+                    | ($stories | map(select(.open and .feature == $f and .place == $place)) | length)
                     | select(. > 0) | "\(.) \($place)"] | if . == [] then "none" else join(", ") end)
               + " | \(.updated_at[:10]) |") end' <<< "$features"
 }

@@ -234,8 +234,8 @@ listed() { # <part of a row>
     grep -qF -- "$1" <<< "$list" && echo "listed"
 }
 expect "each with its address" listed "$(listed "| [F1]($feature) |")"
-expect "with their stories" listed "$(listed '| Borrow a book | 4 of 8 | 4 todo |')"
-expect "a feature without stories" listed "$(listed '| A \| pipe | no slices | none |')"
+expect "with their stories, and the repos of all of them, done or not" listed "$(listed '| Borrow a book | app, other | 4 of 8 | 4 todo |')"
+expect "a feature without stories" listed "$(listed '| A \| pipe | – | no slices | none |')"
 expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
 [[ $errors -eq 0 ]] || exit 1
