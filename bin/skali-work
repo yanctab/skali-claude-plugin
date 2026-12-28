@@ -8,9 +8,9 @@
 #   skali-work feature list                    the open features and how far they are, as a table
 #   skali-work feature view <ref>
 #   skali-work feature stories <ref>           JSON, see below
-#   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]...
+#   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]... [--repo <name>]
 #   skali-work story view <ref>
-#   skali-work story start <ref>               refused when somebody works on it
+#   skali-work story start <ref>               refused when somebody works on it, or for another repo
 #   skali-work story move <ref> todo|in-progress|to-test|done
 #   skali-work story pass <ref> [--body-file <f>]   tested and good: closes it
 #   skali-work story fail <ref> --body-file <f>     back to "Todo", with what went wrong
@@ -36,12 +36,18 @@
 # is a milestone (<ref>: its URL or F3) and a story an issue (its URL or 12).
 #
 # "feature stories" prints a list of
-#   {number, url, title, status, by_hand, blocked_by, waits_for, pr}
+#   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here}
 #   status      open, working, review (an open pull request), to-test, done
 #   by_hand     a person has to do it
 #   blocked_by  the numbers of the stories that come first
 #   waits_for   those of them whose work is not merged yet
 #   pr          the URL of the open pull request, or null
+#   repo        the repo that the story changes, or null when it does not say
+#   here        whether that is this one; true when it does not say
+#
+# On Gitea one plan covers every repo of the project, so a story carries a
+# label with the name of its repo, such as repo/app. It gets that of the repo
+# you are in, or the one of --repo.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 #   checks      passed, failed, running, none, or outdated: main has changed since
@@ -108,13 +114,13 @@ find_service() {
 
 # --- arguments ---------------------------------------------------------------
 
-title="" body_file="" feature="" story="" draft=false
+title="" body_file="" feature="" story="" story_repo="" draft=false
 blockers=()
 read_options() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --draft) draft=true; shift; continue ;;
-            --title | --body-file | --feature | --story | --blocked-by) ;;
+            --title | --body-file | --feature | --story | --blocked-by | --repo) ;;
             *) fail "unknown argument: $1" 2 ;;
         esac
         [[ $# -ge 2 && -n "$2" ]] || fail "$1 needs a value" 2
@@ -124,6 +130,7 @@ read_options() {
             --feature) feature="$2" ;;
             --story) story="$2" ;;
             --blocked-by) blockers+=("$2") ;;
+            --repo) story_repo="$2" ;;
         esac
         shift 2
     done
@@ -157,7 +164,7 @@ jq_text='
     def section($name):
         ("\n" + ((. // "") | gsub("\r"; "")))
         | (capture("\n## " + $name + "[ \t]*\n(?<text>(.|\n)*?)(\n## |$)") // {text: ""}).text;
-    def by_hand: (. // "") | test("Type: HITL|\\*\\*HITL|This is HITL");
+    def by_hand: (. // "") | test("Type:\\**\\s*HITL|\\*\\*HITL|This is HITL");
     def numbers: [scan("(?i)blocked by[^\n]*") | scan("#([0-9]+)") | .[0] | tonumber] | unique;
 '
 
@@ -176,6 +183,8 @@ github_create() { # <title> <body file>
 
 github_story_create() {
     local parent blocker text
+    [[ -z "$story_repo" || "$story_repo" == "${repo#*/}" ]] ||
+        fail "on GitHub a slice is an issue of the repo it changes: file it from a clone of $story_repo" 2
     parent="$(issue_number "$feature")"
     text="$(mktemp)"
     # shellcheck disable=SC2064
@@ -206,15 +215,18 @@ github_stories() {
         state="$(gh issue view "$number" --json state --jq .state)"
         others="$(jq --argjson n "$number" --arg s "$state" '. + [{number: $n, state: $s}]' <<< "$others")"
     done
-    jq -n --argjson all "$all" --argjson prs "$prs" --argjson others "$others" "$jq_text"'
-        ($all + $others | map(select(.state == "OPEN") | .number)) as $unfinished
+    # as files: the texts together can be too long for an argument
+    jq -n --slurpfile all <(echo "$all") --slurpfile prs <(echo "$prs") --argjson others "$others" "$jq_text"'
+        $all[0] as $all | $prs[0] as $prs
+        | ($all + $others | map(select(.state == "OPEN") | .number)) as $unfinished
         | $all | sort_by(.number) | map(
             .number as $n
             | ([$prs[] | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b")) | .url][0]) as $pr
             | {number, url, title,
                status: (if .state != "OPEN" then "done" elif $pr then "review" else "open" end),
                by_hand: (.body | by_hand),
-               blocked_by, waits_for: [.blocked_by[] | select(IN($unfinished[]))], pr: $pr})'
+               blocked_by, waits_for: [.blocked_by[] | select(IN($unfinished[]))], pr: $pr,
+               repo: null, here: true})'
 }
 
 github_pr_create() {
@@ -293,15 +305,33 @@ pulls_of() { # <issue number>
         | unique_by(.url)'
 }
 
+# Prints the id of the label for a repo, and makes it when it is not there.
+repo_label() { # <name of the repo>
+    local id
+    id="$(pages "repos/$plan/labels" | jq --arg name "repo/$1" 'map(select(.name == $name))[0].id // empty')"
+    # exclusive: a story has one of them
+    [[ -n "$id" ]] || id="$(post POST "repos/$plan/labels" "$(jq -n --arg name "repo/$1" \
+        '{name: $name, color: "#1f6feb", exclusive: true, description: "Stories that change this repo"}')" | jq .id)"
+    echo "$id"
+}
+# jq: the repo that a story changes, or null
+jq_repo='def repo: [.labels[]?.name | select(startswith("repo/")) | ltrimstr("repo/")][0];'
+
 gitea_story_create() {
-    local milestone issue number blocker
+    local milestone issue number blocker labels="[]"
     milestone="$(milestone_number "$feature")"
     find_board
+    # the plan itself has no code
+    [[ -n "$story_repo" || "$repo" == "$plan" ]] || story_repo="${repo#*/}"
+    if [[ -n "$story_repo" ]]; then
+        [[ "$story_repo" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not the name of a repo: $story_repo" 2
+        labels="[$(repo_label "$story_repo")]"
+    fi
     for blocker in "${blockers[@]+"${blockers[@]}"}"; do
         issue_number "$blocker" > /dev/null
     done
     issue="$(jq -n --arg title "$title" --rawfile body "$body_file" --argjson milestone "$milestone" \
-        '{title: $title, body: $body, milestone: $milestone}')"
+        --argjson labels "$labels" '{title: $title, body: $body, milestone: $milestone, labels: $labels}')"
     issue="$(post POST "repos/$plan/issues" "$issue")"
     number="$(jq .number <<< "$issue")"
     jq -r .html_url <<< "$issue"
@@ -318,9 +348,10 @@ gitea_story_view() {
     number="$(issue_number "$1")"
     issue="$(gt api "repos/$plan/issues/$number")"
     blocked="$(pages "repos/$plan/issues/$number/dependencies")"
-    jq -r --argjson blocked "$blocked" '
+    jq -r --argjson blocked "$blocked" "$jq_repo"'
         "title:\t\(.title)", "number:\t\(.number)", "url:\t\(.html_url)", "state:\t\(.state)",
         "feature:\t\(if .milestone then "F\(.milestone.id) \(.milestone.title)" else "none" end)",
+        "repo:\t\(repo // "not said")",
         "blocked by:\t\(if $blocked == [] then "none" else ($blocked | map("#\(.number) \(.title) (\(.state))") | join(", ")) end)",
         "--", .body' <<< "$issue"
     pages "repos/$plan/issues/$number/comments" | jq -r '.[] | "--", "\(.user.login) wrote:", .body'
@@ -350,8 +381,9 @@ gitea_stories() {
         done < <(jq -r '.[] | "\(.number) \(.state)"' <<< "$blockers_of")
         pulls="$(pulls_of "$number")"
         result="$(jq --argjson i "$item" --argjson here "$here" --argjson b "$blockers_of" \
-            --argjson merged "$merged" --argjson pulls "$pulls" "$jq_text"'
+            --argjson merged "$merged" --argjson pulls "$pulls" --arg this "${repo#*/}" "$jq_text$jq_repo"'
             ($here[$i.number | tostring] // "todo") as $place
+            | ($i | repo) as $of
             | ([$pulls[] | select(.state == "OPEN") | .url][0]) as $pr
             | . + [{number: $i.number, url: $i.html_url, title: $i.title,
                 status: (if $i.state == "closed" then "done"
@@ -364,16 +396,19 @@ gitea_stories() {
                 by_hand: ($i.body | by_hand),
                 blocked_by: ($b | map(.number)),
                 waits_for: ($b | map(.number | select($merged[tostring] | not))),
-                pr: $pr}]' <<< "$result")"
+                pr: $pr, repo: $of, here: ($of == null or $of == $this)}]' <<< "$result")"
     done < <(jq -c '.[]' <<< "$issues")
     echo "$result"
 }
 
 gitea_story_start() {
-    local number issue place
+    local number issue place of
     number="$(issue_number "$1")"
     issue="$(gt api "repos/$plan/issues/$number")"
     [[ "$(jq -r .state <<< "$issue")" == open ]] || fail "story $number is closed" 3
+    of="$(jq -r "$jq_repo repo // empty" <<< "$issue")"
+    [[ -z "$of" || "$of" == "${repo#*/}" ]] ||
+        fail "story $number changes the repo $of, and this is ${repo#*/}: start it in a clone of $of" 3
     find_board
     place="$(places | jq -r --arg n "$number" '.[$n] // "todo"')"
     [[ "$place" == todo ]] || fail "story $number is not free: it is in '$place' on the board" 3
@@ -512,18 +547,21 @@ gitea_pr_merged() {
 # The same table as scripts/list-prds.sh prints for GitHub. It takes the state
 # of the stories from the board, in a few requests however many there are.
 gitea_feature_list() {
-    local features issues here
+    local features issues here address
+    # Gitea gives no address for a milestone
+    address="$(gt api "repos/$plan" --jq .html_url)/milestone"
     features="$(pages "repos/$plan/milestones?state=open")"
     find_board
     here="$(places)"
-    issues="$(pages "repos/$plan/issues?state=open&type=issues&limit=50")"
-    jq -r --arg owner "${plan%%/*}" --argjson issues "$issues" --argjson here "$here" '
+    # without the texts: together they are too long for an argument
+    issues="$(pages "repos/$plan/issues?state=open&type=issues&limit=50" | jq 'map({number, milestone: {id: .milestone.id}})')"
+    jq -r --arg owner "${plan%%/*}" --arg address "$address" --argjson issues "$issues" --argjson here "$here" '
         ($issues | map({feature: .milestone.id, place: ($here[.number | tostring] // "todo")})) as $stories
         | if . == [] then "No open PRDs in \($owner)." else
         "\(length) open PRD(s) in \($owner)", "",
         "| PRD | Title | Slices done | Open slices | Updated |", "|---|---|---|---|---|",
         (sort_by(.updated_at) | reverse | .[] | .id as $f
-            | "| [F\($f)](\(.html_url)) | \(.title | gsub("\\|"; "\\|")) | "
+            | "| [F\($f)](\($address)/\($f)) | \(.title | gsub("\\|"; "\\|")) | "
               + (if .open_issues + .closed_issues == 0 then "no slices"
                  else "\(.closed_issues) of \(.open_issues + .closed_issues)" end) + " | "
               + ([("to-test", "in-progress", "todo", "done") as $place

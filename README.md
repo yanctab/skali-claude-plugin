@@ -205,6 +205,11 @@ The skills that plan and build call one program for both, `skali-work`:
 | after the test | the slice is closed already; a fault becomes an issue | the tester closes the story, or sends it back to "Todo" with a report |
 | given as | `12` or the URL | `12` or the URL; a feature is `F3` or the URL |
 
+On Gitea the plan covers every repo of the project, so a story has a label
+with the repo that it changes, such as `repo/skali`. It gets that of the repo
+it was planned in, or another one with `--repo`. A session can only start
+stories of the repo it is in.
+
 On Gitea a story moves over the board by itself: "In progress" when a session
 takes it, so that no other session does the same work, and "To test" when its
 pull request is merged while a session waits for it. A story whose blockers

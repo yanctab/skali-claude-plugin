@@ -66,6 +66,8 @@ printf '\nType: HITL\n' >> "$text"
 three=$(work story create --feature F1 --title "Judge the look" --body-file "$text" --blocked-by "$one" --blocked-by "$two")
 expect "a story has an address in the plan" "$base/club/plan/issues/1" "$one"
 expect "a new story is in Todo" Todo "$(place 1)"
+expect "it says which repo it changes: the one it was made in" "app app" \
+    "$(work story view 1 | sed -n 's/^repo:\t//p') $(stories '.[0].repo' | tr -d '"')"
 expect "the stories know what comes first" '[[1,"open",[],false],[2,"open",[1],false],[3,"open",[1,2],true]]' \
     "$(stories 'map([.number, .status, .waits_for, .by_hand])')"
 expect "a story shows its feature and what blocks it" "F1 Borrow a book|#1 Search (open)" \
@@ -174,6 +176,14 @@ expect "a check from before the last merge is outdated" "outdated refused" \
 expect "the check finds a conflict with main" "refused failed yes" \
     "$(result work pr check "$other") $(view "$other" '"\(.checks) \(.conflicts)"')"
 
+# --- a story for another repo ---
+away=$(work story create --feature F1 --title "Elsewhere" --body-file "$text" --repo other)
+expect "a story can be for another repo" '["other",false]' "$(stories '.[] | select(.title == "Elsewhere") | [.repo, .here]')"
+expect "it cannot be started here" "refused Todo" "$(result work story start "$away") $(place "${away##*/}")"
+expect "one label for each repo" "repo/app,repo/other" \
+    "$(agent_api GET /repos/club/plan/labels | jq -r 'map(.name) | sort | join(",")')"
+agent_api PATCH "/repos/club/plan/issues/${away##*/}" '{"state":"closed"}' > /dev/null
+
 # --- the tester ---
 work story move 1 to-test
 echo "Steps: search for nothing. It stops." > "$text"
@@ -191,13 +201,20 @@ work story pass 1 --body-file "$text"
 expect "a story that passed is done and closed" "Done done" "$(place 1) $(stories '.[0].status' | tr -d '"')"
 expect "and then the next one can pass" "done" "$(result work story pass 2)"
 
+# as long as real ones: together more than fits in an argument
+for n in 1 2 3; do
+    { head -c 60000 /dev/zero | tr '\0' x; echo; } > "$XDG_CONFIG_HOME/long"
+    work story create --feature F1 --title "Long $n" --body-file "$XDG_CONFIG_HOME/long" > /dev/null
+done
+expect "long stories can be listed" 3 "$(stories 'map(select(.title | startswith("Long"))) | length')"
 work feature create --title "A | pipe" --body-file "$text" > /dev/null
 list=$(work feature list)
 expect "the list counts the features" "2 open PRD(s) in club" "$(head -n 1 <<< "$list")"
 listed() { # <part of a row>
     grep -qF -- "$1" <<< "$list" && echo "listed"
 }
-expect "with their stories" listed "$(listed '| Borrow a book | 2 of 3 | 1 todo |')"
+expect "each with its address" listed "$(listed "| [F1]($feature) |")"
+expect "with their stories" listed "$(listed '| Borrow a book | 3 of 7 | 4 todo |')"
 expect "a feature without stories" listed "$(listed '| A \| pipe | no slices | none |')"
 expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
