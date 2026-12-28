@@ -64,6 +64,11 @@ commit. Fix what fails, push, and run it again. Run it again too when the
 orchestrating session says that `main` has changed. This check is what
 "CI" means below. Never write such a result in another way.
 
+**Wait without asking again and again.** For a merge, use
+`skali-wait-for-merge <url>`, and for CI on GitHub `gh pr checks <url>
+--watch --interval 60`, each once and with `run_in_background`: you are
+woken when it ends. Never write a loop or `sleep` of your own.
+
 **A story that failed its test** comes back to you on Gitea with the
 tester's report as a comment. Run `skali:execute` with its number again, on
 a new branch from the latest `main`.

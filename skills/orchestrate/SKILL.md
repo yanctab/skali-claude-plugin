@@ -12,14 +12,26 @@ write the code. You do not implement slices, and you do not merge.
 
 ## Step 1 — See where things stand
 
-Read this again every time. Never answer from memory: the other sessions
-and the developer change it while you are not looking.
+Never answer from memory: the other sessions and the developer change it
+while you are not looking. But read only what the question needs, and once:
+
+- When a session reports on one pull request or slice, read only that one.
+- Go through the whole list below when you start, when a session is free,
+  or when the developer asks how things stand.
+- Never check in a loop, on a timer or with `sleep`, for CI, a merge or a
+  session. The sessions write to you when something has changed; end your
+  turn and wait for that.
+
+The whole list:
 
 - `skali-work where` says whether this repo is on GitHub or on Gitea. The
   other `skali-work` commands are the same on both. On Gitea a PRD is a
   feature (`F3`) and a slice a story, and a story has a place on the board.
-- `skali-work feature list` for the open PRDs and the status of their
-  slices, `skali-work feature view` and `skali-work story view` to read one.
+- `skali-work feature list` for the open PRDs. It does not list slices.
+  `skali-work feature stories <PRD>` gives those of one PRD, with their
+  status: only for a PRD that a session works on or that you want to
+  propose, never for all of them. `skali-work feature view` and
+  `skali-work story view` read one.
 - `skali-work pr list` for open pull requests. A worker's is a draft while it waits
   for CI, a fix or an answer, and ready when the developer can merge it.
   Nobody tests it before the merge.
@@ -48,8 +60,8 @@ belongs to before you name it.
   PRDs or one slice that others wait for. Prefer the session whose PRD it
   is closest to; it goes back to its own PRD afterwards.
 - Give a session the PRD it already knows, when it has one.
-- Only slices that are `ready` can be started. A slice marked
-  `(by hand)` is for the developer.
+- Only a slice with the status `open` and an empty `waits_for` can be
+  started. One with `by_hand` is for the developer.
 - Compare the `## Files` sections of the slices that would run at the
   same time. Two PRDs that change the same files go after each other, or
   to the same session.
@@ -113,7 +125,7 @@ its own.
 
 On Gitea a merged story waits in "To test" on the board. The tester closes
 each one that works, and sends one that does not back to "Todo" with a
-report. It is then `ready` again: give it to the session that wrote the
+report. It is then `open` again: give it to the session that wrote the
 code, without a new issue. When it is merged again, only that story is
 tested again. Where the repo has no test environment, the tester runs the
 latest `main` itself.

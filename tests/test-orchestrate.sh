@@ -24,6 +24,9 @@ check_criterion "Claude may invoke the command itself" \
     "! grep -q 'disable-model-invocation' $COMMAND"
 check_criterion "it reads the PRDs and the pull requests on GitHub and on Gitea" \
     "says '\`skali-work feature list\` for the open PRDs' && says '\`skali-work pr list\` for open pull requests'"
+check_criterion "it does not check in a loop, and reads only what it needs" \
+    "says 'Never check in a loop, on a timer or with \`sleep\`' && says 'read only that one.'"
+check_criterion "it reads the slices of one PRD, never of all" "says 'never for all of them'"
 check_criterion "it never calls gh, which a repo on Gitea refuses" "! grep -qE '\bgh (pr|issue)\b' $SKILL $COMMAND"
 check_criterion "without CI the worker runs the check, and again when main has changed" \
     "says 'When \`checks\` is \`none\` or \`outdated\`, ask the worker to run it'"

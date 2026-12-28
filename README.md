@@ -139,9 +139,8 @@ cover; what only a person can check goes to you. A fault found there becomes a n
 request. A version goes to production after a tester has tried it.
 
 **`/skali:list-prds`** lists the open PRDs of the organisation that owns the
-current repo, on GitHub or Gitea: how many slices are done, and
-for each open slice whether it has an open pull request, is ready to
-start, or waits on another issue. On GitHub a PRD is an issue whose title
+current repo, on GitHub or Gitea: how many slices are done, and how many of
+the open ones are in which state. It does not list the slices. On GitHub a PRD is an issue whose title
 starts with `PRD:`; on Gitea it is a feature.
 
 **`/skali:prd-to-issues <issue>`** breaks a PRD issue into
@@ -221,6 +220,11 @@ you see it in the pull request. So both recipes must work in a fresh checkout
 of the repo. A draft can only be marked ready when that check passed on its
 newest commit with the `main` of that moment; after another merge it has to
 run again.
+
+Sessions wait without asking again and again. For a merge on GitHub,
+`skali-wait-for-merge` listens for GitHub's event; where that is not possible
+it asks, less and less often, up to every five minutes. The orchestrating
+session reads again when a session writes to it, never on a timer.
 
 These work on both: `planning-session`, `new-prd`, `new-tile`,
 `prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `orchestrate`,
@@ -529,7 +533,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
-| `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with the status of their open slices |
+| `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many of their slices are done and open |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |

@@ -5,7 +5,7 @@
 #   skali-work where
 #   skali-work kind <ref>                      "feature" or "story", a tab, the title
 #   skali-work feature create --title <t> --body-file <f>
-#   skali-work feature list                    the open features and their open stories, as tables
+#   skali-work feature list                    the open features and how far they are, as a table
 #   skali-work feature view <ref>
 #   skali-work feature stories <ref>           JSON, see below
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]...
@@ -509,37 +509,27 @@ gitea_pr_merged() {
     done
 }
 
-# The same two tables as scripts/list-prds.sh prints for GitHub.
+# The same table as scripts/list-prds.sh prints for GitHub. It takes the state
+# of the stories from the board, in a few requests however many there are.
 gitea_feature_list() {
-    local item all="[]" stories
-    while read -r item; do
-        [[ -n "$item" ]] || continue
-        feature="F$(jq .id <<< "$item")"
-        stories="$(gitea_stories)"
-        all="$(jq --argjson f "$item" --argjson s "$stories" '. + [$f + {stories: $s}]' <<< "$all")"
-    done <<< "$1"
-    jq -r --arg owner "${plan%%/*}" '
-        def cell: gsub("\\|"; "\\|");
-        def state: if .status == "review" then "PR open" elif .status != "open" then .status
-            elif .waits_for != [] then "waiting" else "ready" end;
-        def words: (if .status == "review" then "[PR #\(.pr | split("/")[-1])](\(.pr)) open"
-            elif state == "waiting" then "waiting on " + (.waits_for | map("#\(.)") | join(", "))
-            else state end) + (if .by_hand then " (by hand)" else "" end);
-        if . == [] then "No open PRDs in \($owner)." else
+    local features issues here
+    features="$(pages "repos/$plan/milestones?state=open")"
+    find_board
+    here="$(places)"
+    issues="$(pages "repos/$plan/issues?state=open&type=issues&limit=50")"
+    jq -r --arg owner "${plan%%/*}" --argjson issues "$issues" --argjson here "$here" '
+        ($issues | map({feature: .milestone.id, place: ($here[.number | tostring] // "todo")})) as $stories
+        | if . == [] then "No open PRDs in \($owner)." else
         "\(length) open PRD(s) in \($owner)", "",
         "| PRD | Title | Slices done | Open slices | Updated |", "|---|---|---|---|---|",
-        (.[] | (.stories | map(select(.status != "done"))) as $open
-            | "| [F\(.id)](\(.html_url)) | \(.title | cell) | "
-              + (if .stories == [] then "no slices"
-                 else "\((.stories | length) - ($open | length)) of \(.stories | length)" end) + " | "
-              + (if $open == [] then "none" else [("to-test", "PR open", "working", "ready", "waiting") as $s
-                    | ($open | map(select(state == $s)) | length) | select(. > 0) | "\(.) \($s)"] | join(", ") end)
-              + " | \(.updated_at[:10]) |"),
-        (if any(.[].stories[]; .status != "done") then
-            "", "Open slices", "", "| PRD | Slice | Title | Status |", "|---|---|---|---|",
-            (.[] | .id as $f | .stories[] | select(.status != "done")
-                | "| F\($f) | [#\(.number)](\(.url)) | \(.title | cell) | \(words) |")
-         else empty end) end' <<< "$all"
+        (sort_by(.updated_at) | reverse | .[] | .id as $f
+            | "| [F\($f)](\(.html_url)) | \(.title | gsub("\\|"; "\\|")) | "
+              + (if .open_issues + .closed_issues == 0 then "no slices"
+                 else "\(.closed_issues) of \(.open_issues + .closed_issues)" end) + " | "
+              + ([("to-test", "in-progress", "todo", "done") as $place
+                    | ($stories | map(select(.feature == $f and .place == $place)) | length)
+                    | select(. > 0) | "\(.) \($place)"] | if . == [] then "none" else join(", ") end)
+              + " | \(.updated_at[:10]) |") end' <<< "$features"
 }
 
 # Sets issue: the story, when it waits for a test.
@@ -637,10 +627,7 @@ case "$service $command" in
             --jq '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--\n\(.description)"'
         ;;
     "github feature list") "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/list-prds.sh" ;;
-    "gitea feature list")
-        features="$(pages "repos/$plan/milestones?state=open" | jq -c 'sort_by(.updated_at) | reverse | .[]')"
-        gitea_feature_list "$features"
-        ;;
+    "gitea feature list") gitea_feature_list ;;
     *" feature stories") feature="$1"; "${service}_stories" ;;
 
     *" story create")

@@ -5,6 +5,12 @@
 # For a background command: the session is woken when it ends, and uses no
 # tokens while it waits. It is in bin/, which Claude Code puts on the PATH.
 #
+# On GitHub it listens for the event and reads the pull request only when
+# something happened, or once an hour. Where that is not possible (an older gh,
+# an account without event subscriptions) it asks, at first after a minute and
+# then less and less often, up to every five minutes. The Gitea on this machine
+# is asked once a minute.
+#
 # Prints "merged: <url>" and exits 0, or "closed without a merge: <url>" and
 # exits 1. Exits 2 when the pull request cannot be read ten times in a row.
 set -euo pipefail
@@ -12,14 +18,43 @@ set -euo pipefail
 url="${1:-}"
 work="$(dirname "${BASH_SOURCE[0]}")/skali-work"
 pause="${WAIT_FOR_MERGE_SECONDS:-60}"
+longest=300
 
 if [[ ! "$url" =~ ^https?://[^/]+/[^/]+/[^/]+/pulls?/[0-9]+$ ]]; then
     echo "give the URL of a pull request" >&2
     exit 2
 fi
 
+on_github=false listens=false listener="" said=""
+[[ "$url" != https://github.com/* ]] || on_github=true
+if $on_github && gh event listen --help > /dev/null 2>&1; then
+    listens=true
+    said="$(mktemp)"
+fi
+stop_listening() {
+    [[ -z "$listener" ]] || kill "$listener" 2> /dev/null || true
+    [[ -z "$listener" ]] || wait "$listener" 2> /dev/null || true
+    listener=""
+}
+trap 'stop_listening; [[ -z "$said" ]] || rm -f "$said"' EXIT
+
+# Starts to listen, and returns when it does: what happened before is not
+# reported, so the pull request is read after this.
+listen() {
+    local tries
+    gh event listen --resource "$url" --event com.github.pull_request.state.changed.v1 \
+        --timeout 1h > /dev/null 2> "$said" &
+    listener=$!
+    for ((tries = 0; tries < 100; tries++)); do
+        ! grep -q '^Listening' "$said" || return 0
+        kill -0 "$listener" 2> /dev/null || return 0
+        sleep 0.2
+    done
+}
+
 failed=0
 while true; do
+    ! $listens || listen
     # a network that is away for a moment does not end the wait
     if state="$("$work" pr state "$url" 2> /dev/null)"; then
         failed=0
@@ -40,5 +75,17 @@ while true; do
         echo "cannot read the pull request: $url" >&2
         exit 2
     fi
+    if $listens && [[ $failed -eq 0 ]]; then
+        code=0
+        wait "$listener" || code=$?
+        listener=""
+        # 0: something happened, 8: nothing did for an hour
+        [[ $code -ne 0 && $code -ne 8 ]] || continue
+        listens=false
+    fi
+    stop_listening
     sleep "$pause"
+    if $on_github; then
+        pause=$((pause * 2 < longest ? pause * 2 : longest))
+    fi
 done

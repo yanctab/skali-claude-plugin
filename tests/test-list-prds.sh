@@ -91,27 +91,14 @@ check_criterion "searches closed slices only in repos with an open PRD" \
     "grep -q 'repo:acme/one repo:acme/two is:issue is:closed' '$STUB_DIR/calls'"
 check_criterion "counts only the PRDs" \
     "has_row '3 open PRD(s) in acme'"
-check_criterion "leaves out an issue that only mentions a PRD" \
-    "! has_row 'Check before'"
+check_criterion "lists the PRDs only, not their slices or other issues" \
+    "! grep -qE 'Check before|Has a PR|Blocker is|By hand|Blocked in words|Open slices\$' <<< \"\$OUT\" && [ \"\$(grep -c '^|' <<< \"\$OUT\")\" -eq 5 ]"
 check_criterion "sorts the PRDs newest first" \
     "[ \"\$(grep -oE '(newer|other repo|older)' <<< \"\$OUT\" | tr '\n' ' ')\" = 'newer other repo older ' ]"
-check_criterion "summarises the slices of a PRD and escapes a pipe" \
+check_criterion "counts the slices with a pull request, those that can start and those that wait, and escapes a pipe" \
     "has_row '| newer \\| piped | 1 of 7 | 1 PR open, 3 ready, 2 waiting | 2026-01-03 |'"
 check_criterion "keeps PRDs with the same number in two repos apart" \
     "has_row '| other repo | no slices | none |'"
-check_criterion "a slice with an open pull request" \
-    "has_row '| Has a PR | PR #50 open |'"
-check_criterion "a slice whose blocker is closed is ready" \
-    "has_row '| Blocker is closed | ready |'"
-check_criterion "a slice waits only on the blockers that are open" \
-    "has_row '| Blocker is open | waiting on #11 |'"
-check_criterion "a slice that a person has to do" \
-    "has_row '| By hand | ready (by hand) |'"
-check_criterion "a slice that says in a sentence that a person has to do it" \
-    "has_row '| By hand in a sentence | ready (by hand) |'"
-check_criterion "a slice blocked by something that is not an issue" \
-    "has_row '| Blocked in words | waiting, see the issue |'"
-
 issue one 1 "PRD: x" 2026-01-01 | page 1001 > "$STUB_DIR/open.json"
 OUT="$(run_script)"
 CODE=$?

@@ -196,9 +196,9 @@ expect "the list counts the features" "2 open PRD(s) in club" "$(head -n 1 <<< "
 listed() { # <part of a row>
     grep -qF -- "$1" <<< "$list" && echo "listed"
 }
-expect "with their stories" listed "$(listed '| Borrow a book | 2 of 3 | 1 ready |')"
+expect "with their stories" listed "$(listed '| Borrow a book | 2 of 3 | 1 todo |')"
 expect "a feature without stories" listed "$(listed '| A \| pipe | no slices | none |')"
-expect "and the open stories" listed "$(listed '| Judge the look | ready (by hand) |')"
+expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
 [[ $errors -eq 0 ]] || exit 1
 echo "The round on Gitea passed."
