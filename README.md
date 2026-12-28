@@ -210,6 +210,10 @@ with the repo that it changes, such as `repo/skali`. It gets that of the repo
 it was planned in, or another one with `--repo`. A session can only start
 stories of the repo it is in.
 
+A second label says what it is: `type/story` for something new or changed,
+`type/bug` for a fault, or `type/test` for a check of finished work, which
+builds nothing. It is a story unless `--type` says otherwise.
+
 On Gitea a story moves over the board by itself: "In progress" when a session
 takes it, so that no other session does the same work, and "To test" when its
 pull request is merged while a session waits for it. A story whose blockers

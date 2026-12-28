@@ -9,6 +9,7 @@
 #   skali-work feature view <ref>
 #   skali-work feature stories <ref>           JSON, see below
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]... [--repo <name>]
+#                           [--type story|bug|test]
 #   skali-work story view <ref>
 #   skali-work story start <ref>               refused when somebody works on it, or for another repo
 #   skali-work story move <ref> todo|in-progress|to-test|done
@@ -38,7 +39,7 @@
 # the milestone links to it.
 #
 # "feature stories" prints a list of
-#   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here}
+#   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here, type}
 #   status      open, working, review (an open pull request), to-test, done
 #   by_hand     a person has to do it
 #   blocked_by  the numbers of the stories that come first
@@ -46,10 +47,16 @@
 #   pr          the URL of the open pull request, or null
 #   repo        the repo that the story changes, or null when it does not say
 #   here        whether that is this one; true when it does not say
+#   type        story, bug or test, or null when it does not say
 #
 # On Gitea one plan covers every repo of the project, so a story carries a
 # label with the name of its repo, such as repo/app. It gets that of the repo
 # you are in, or the one of --repo.
+#
+# A second label says what a story is: type/story for something new or changed,
+# type/bug for a fault, type/test for a check of finished work. --type picks it,
+# "story" by default. `just project` in skali-factory makes these labels. On
+# GitHub the type is not kept.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 #   checks      passed, failed, running, none, or outdated: main has changed since
@@ -116,13 +123,13 @@ find_service() {
 
 # --- arguments ---------------------------------------------------------------
 
-title="" body_file="" feature="" story="" story_repo="" draft=false
+title="" body_file="" feature="" story="" story_repo="" type=story draft=false
 blockers=()
 read_options() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --draft) draft=true; shift; continue ;;
-            --title | --body-file | --feature | --story | --blocked-by | --repo) ;;
+            --title | --body-file | --feature | --story | --blocked-by | --repo | --type) ;;
             *) fail "unknown argument: $1" 2 ;;
         esac
         [[ $# -ge 2 && -n "$2" ]] || fail "$1 needs a value" 2
@@ -133,6 +140,10 @@ read_options() {
             --story) story="$2" ;;
             --blocked-by) blockers+=("$2") ;;
             --repo) story_repo="$2" ;;
+            --type)
+                [[ "$2" =~ ^(story|bug|test)$ ]] || fail "--type is story, bug or test, not $2" 2
+                type="$2"
+                ;;
         esac
         shift 2
     done
@@ -228,7 +239,7 @@ github_stories() {
                status: (if .state != "OPEN" then "done" elif $pr then "review" else "open" end),
                by_hand: (.body | by_hand),
                blocked_by, waits_for: [.blocked_by[] | select(IN($unfinished[]))], pr: $pr,
-               repo: null, here: true})'
+               repo: null, here: true, type: null})'
 }
 
 github_pr_create() {
@@ -345,11 +356,12 @@ repo_label() { # <name of the repo>
         '{name: $name, color: "#1f6feb", exclusive: true, description: "Stories that change this repo"}')" | jq .id)"
     echo "$id"
 }
-# jq: the repo that a story changes, or null
-jq_repo='def repo: [.labels[]?.name | select(startswith("repo/")) | ltrimstr("repo/")][0];'
+# jq: the repo that a story changes and what it is, or null
+jq_repo='def repo: [.labels[]?.name | select(startswith("repo/")) | ltrimstr("repo/")][0];
+    def kind: [.labels[]?.name | select(startswith("type/")) | ltrimstr("type/")][0];'
 
 gitea_story_create() {
-    local milestone issue number blocker labels="[]"
+    local milestone issue number blocker labels="[]" type_label
     milestone="$(milestone_number "$feature")"
     find_board
     # the plan itself has no code
@@ -358,6 +370,10 @@ gitea_story_create() {
         [[ "$story_repo" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not the name of a repo: $story_repo" 2
         labels="[$(repo_label "$story_repo")]"
     fi
+    type_label="$(pages "repos/$plan/labels" | jq --arg name "type/$type" 'map(select(.name == $name) | .id)[:1]')"
+    [[ "$type_label" != "[]" ]] ||
+        echo "The plan has no label type/$type, so the story is filed without. Run just project ${plan%%/*} in skali-factory." >&2
+    labels="$(jq -c --argjson type "$type_label" '. + $type' <<< "$labels")"
     for blocker in "${blockers[@]+"${blockers[@]}"}"; do
         issue_number "$blocker" > /dev/null
     done
@@ -382,7 +398,7 @@ gitea_story_view() {
     jq -r --argjson blocked "$blocked" "$jq_repo"'
         "title:\t\(.title)", "number:\t\(.number)", "url:\t\(.html_url)", "state:\t\(.state)",
         "feature:\t\(if .milestone then "F\(.milestone.id) \(.milestone.title)" else "none" end)",
-        "repo:\t\(repo // "not said")",
+        "repo:\t\(repo // "not said")", "type:\t\(kind // "not said")",
         "blocked by:\t\(if $blocked == [] then "none" else ($blocked | map("#\(.number) \(.title) (\(.state))") | join(", ")) end)",
         "--", .body' <<< "$issue"
     pages "repos/$plan/issues/$number/comments" | jq -r '.[] | "--", "\(.user.login) wrote:", .body'
@@ -427,7 +443,7 @@ gitea_stories() {
                 by_hand: ($i.body | by_hand),
                 blocked_by: ($b | map(.number)),
                 waits_for: ($b | map(.number | select($merged[tostring] | not))),
-                pr: $pr, repo: $of, here: ($of == null or $of == $this)}]' <<< "$result")"
+                pr: $pr, repo: $of, here: ($of == null or $of == $this), type: ($i | kind)}]' <<< "$result")"
     done < <(jq -c '.[]' <<< "$issues")
     echo "$result"
 }

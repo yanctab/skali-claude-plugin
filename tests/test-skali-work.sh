@@ -87,6 +87,9 @@ check_criterion "a story without blockers can start" 'grep -q "^None — can sta
 check_criterion "a slice for another repo is refused on GitHub, where it is an issue of that repo" \
     '! work story create --feature 10 --title x --body-file "$WORK/text.md" --repo other && [ ! -s "$WORK/calls" ] &&
      work story create --feature 10 --title x --body-file "$WORK/text.md" --repo app > /dev/null'
+check_criterion "a type is accepted, and only one of the three" \
+    '! work story create --feature 10 --title x --body-file "$WORK/text.md" --type idea && [ ! -s "$WORK/calls" ] &&
+     work story create --feature 10 --title x --body-file "$WORK/text.md" --type bug > /dev/null'
 check_criterion "a missing title is refused" '! work story create --feature 10 --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 check_criterion "a missing PRD is refused" '! work story create --title x --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 

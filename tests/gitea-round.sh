@@ -72,11 +72,14 @@ printf '## What to build\n\nOne.\n\n## Acceptance criteria\n\n- [ ] It works\n' 
 one=$(work story create --feature "$feature" --title "Search" --body-file "$text")
 two=$(work story create --feature F1 --title "Reserve" --body-file "$text" --blocked-by 1)
 printf '\nType: HITL\n' >> "$text"
-three=$(work story create --feature F1 --title "Judge the look" --body-file "$text" --blocked-by "$one" --blocked-by "$two")
+three=$(work story create --feature F1 --title "Judge the look" --type test --body-file "$text" --blocked-by "$one" --blocked-by "$two")
 expect "a story has an address in the plan" "$base/club/plan/issues/1" "$one"
 expect "a new story is in Todo" Todo "$(place 1)"
 expect "it says which repo it changes: the one it was made in" "app app" \
     "$(work story view 1 | sed -n 's/^repo:\t//p') $(stories '.[0].repo' | tr -d '"')"
+expect "it is a story, a bug or a test" "story story [\"story\",\"story\",\"test\"]" \
+    "$(work story view 1 | sed -n 's/^type:\t//p') $(work story view 2 | sed -n 's/^type:\t//p') $(stories 'map(.type)')"
+expect "and nothing else" refused "$(result work story create --feature F1 --title x --type idea --body-file "$text")"
 expect "the stories know what comes first" '[[1,"open",[],false],[2,"open",[1],false],[3,"open",[1,2],true]]' \
     "$(stories 'map([.number, .status, .waits_for, .by_hand])')"
 expect "a story shows its feature and what blocks it" "F1 Borrow a book|#1 Search (open)" \
@@ -190,7 +193,7 @@ away=$(work story create --feature F1 --title "Elsewhere" --body-file "$text" --
 expect "a story can be for another repo" '["other",false]' "$(stories '.[] | select(.title == "Elsewhere") | [.repo, .here]')"
 expect "it cannot be started here" "refused Todo" "$(result work story start "$away") $(place "${away##*/}")"
 expect "one label for each repo" "repo/app,repo/other" \
-    "$(agent_api GET /repos/club/plan/labels | jq -r 'map(.name) | sort | join(",")')"
+    "$(agent_api GET /repos/club/plan/labels | jq -r 'map(.name | select(startswith("repo/"))) | sort | join(",")')"
 agent_api PATCH "/repos/club/plan/issues/${away##*/}" '{"state":"closed"}' > /dev/null
 
 # --- the tester ---
