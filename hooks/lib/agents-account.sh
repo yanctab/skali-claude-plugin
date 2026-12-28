@@ -81,9 +81,13 @@ _agents_api_user() {
 # agents' account. Sets GITEA_ENV, the shell lines that make gt and git use
 # that login, and GITEA_MESSAGE. Both stay empty without a login. Call it
 # after account_check: git's settings are numbered, and these come after.
+#
+# The developer's own git uses SSH with their key. A session goes over http with
+# the agents' login instead, whatever the remote says, as for GitHub. The SSH
+# port is 2222, or the one that origin names.
 gitea_check() {
-    local dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/skali-factory/gt" host origin user
-    local i="${GIT_CONFIG_COUNT:-0}"
+    local dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/skali-factory/gt" host name origin user from
+    local i="${GIT_CONFIG_COUNT:-0}" ssh_origin='^ssh://([^/@]+@)?([^/:]+)(:[0-9]+)?/'
     GITEA_ENV="" GITEA_MESSAGE=""
     [[ -r "$dir/hosts.yml" ]] || return 0
     [[ "$i" =~ ^[0-9]+$ ]] || i=0
@@ -97,6 +101,18 @@ gitea_check() {
         GITEA_ENV+=$'\n'"$(printf 'export GIT_CONFIG_KEY_%d=%q GIT_CONFIG_VALUE_%d=%q' \
             "$((i + 1))" "credential.$host.helper" "$((i + 1))" '!gt auth git-credential')"
         i=$((i + 2))
+        name="${host#*://}"
+        name="${name%%:*}"
+        local -a over_ssh=("ssh://git@$name:2222/")
+        if [[ "$origin" =~ $ssh_origin && "${BASH_REMATCH[2]}" == "$name" ]]; then
+            [[ "${BASH_REMATCH[0]}" == "${over_ssh[0]}" ]] || over_ssh+=("${BASH_REMATCH[0]}")
+            origin="$host/${origin#"${BASH_REMATCH[0]}"}"
+        fi
+        for from in "${over_ssh[@]}"; do
+            GITEA_ENV+=$'\n'"$(printf 'export GIT_CONFIG_KEY_%d=%q GIT_CONFIG_VALUE_%d=%q' \
+                "$i" "url.$host/.insteadOf" "$i" "$from")"
+            i=$((i + 1))
+        done
         if [[ "$origin" == "$host"/* ]]; then
             user="$(sed -nE 's/^[[:space:]]+user:[[:space:]]*([A-Za-z0-9._-]+).*/\1/p' "$dir/hosts.yml" | head -n 1)"
             GITEA_MESSAGE="This repo is on Gitea ($host), where the session works as '$user'. Use skali-work for features, stories and pull requests, not gh."

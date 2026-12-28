@@ -211,7 +211,9 @@ pull request is merged while a session waits for it. A story whose blockers
 are merged can start, also when they are not tested yet.
 
 At session start the hook logs `gt` and `git` in to Gitea as the agents'
-account, with the login that `just dev` in skali-factory made.
+account, with the login that `just dev` in skali-factory made. The remote may
+use SSH, with your own key: a session goes over http with the agents' login
+all the same, so it never pushes as you.
 
 Gitea has no CI here. `skali-work pr check <url>` takes its place: it
 combines the pull request with the latest `main` in a folder of its own, runs

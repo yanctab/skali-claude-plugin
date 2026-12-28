@@ -172,6 +172,22 @@ check_criterion "a repo on GitHub hears nothing of Gitea" '! grep -q Gitea "$WOR
 git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
 session true
 check_criterion "a repo on Gitea is told to use skali-work" 'grep -q "works as .agent.\. Use skali-work" "$WORK/said"'
+# the developer uses SSH; a session must not push with their key
+remote_in_session() { # <origin>: what git uses in a session
+    git -C "$WORK/repo" remote set-url origin "$1"
+    session "git remote get-url --push origin"
+}
+check_criterion "a session goes over http when origin uses SSH, and is told so" \
+    '[ "$(remote_in_session ssh://git@gitea.localhost:2222/club/app.git)" = http://gitea.localhost:3000/club/app.git ] && grep -q "works as .agent." "$WORK/said"'
+check_criterion "also on another port" \
+    '[ "$(remote_in_session ssh://git@gitea.localhost:2022/club/app.git)" = http://gitea.localhost:3000/club/app.git ]'
+check_criterion "also for another repo than the one the session started in" \
+    '[ "$(session "git ls-remote --get-url ssh://git@gitea.localhost:2222/club/other.git")" = http://gitea.localhost:3000/club/other.git ]'
+check_criterion "skali-work then knows which Gitea it is" \
+    'remote_in_session ssh://git@gitea.localhost:2222/club/app.git > /dev/null; [ "$(session "git remote get-url origin")" = http://gitea.localhost:3000/club/app.git ]'
+check_criterion "another SSH server is left alone" \
+    '[ "$(remote_in_session ssh://git@example.org:2222/club/app.git)" = ssh://git@example.org:2222/club/app.git ]'
+git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
 printf 'github.com:\n    oauth_token: github-secret\n    user: bot\n' > "$WORK/home/.config/skali-agents/hosts" &&
     mkdir -p "$WORK/home/.config/skali-agents/gh" && mv "$WORK/home/.config/skali-agents/hosts" "$WORK/home/.config/skali-agents/gh/hosts.yml"
 check_criterion "both logins work side by side" \
