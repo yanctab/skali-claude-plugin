@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # refuse-github.sh
 # In a repo that says {"service": "gitea"} in .skali.json, refuses gh and a
-# git push to GitHub: there, GitHub is only for releases, and the developer
-# makes those. Repos that say something else, or nothing, are left alone.
+# git push to GitHub: there, work gets to GitHub with `just sync` in
+# skali-factory, see guard-sync.sh. Repos that say something else, or nothing, are left alone.
 # Silent on allow. Writes the reason to stderr and exits 2 on deny.
 #
 # Hook event: PreToolUse
@@ -60,7 +60,7 @@ for i in "${!GIT_PUSH_ARGS[@]}"; do
     dir="${GIT_PUSH_DIRS[$i]}"
     [[ "$(repo_service "$dir")" == gitea ]] || continue
     if is_github_address "$(push_address "$dir" "${GIT_PUSH_ARGS[$i]}")"; then
-        echo "Refused: this repo is on Gitea (.skali.json), and this push goes to GitHub. A push there is a release, which the developer makes. Push to origin." >&2
+        echo "Refused: this repo is on Gitea (.skali.json), and this push goes to GitHub. Push to origin. The orchestrating session brings main to GitHub, with skali:sync." >&2
         exit 2
     fi
 done
