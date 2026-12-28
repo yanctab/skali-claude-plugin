@@ -54,8 +54,9 @@
 # you are in, or the one of --repo.
 #
 # A second label says what a story is: type/story for something new or changed,
-# type/bug for a fault, type/test for a check of finished work. --type picks it,
-# "story" by default. `just project` in skali-factory makes these labels. On
+# type/bug for a fault, type/test for a manual test of finished work, which a
+# person or a test session runs. Automated tests belong to the story they test.
+# --type picks it, "story" by default. `just project` in skali-factory makes these labels. On
 # GitHub the type is not kept.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
@@ -625,7 +626,8 @@ to_be_tested() { # <ref>
     [[ "$(jq -r .state <<< "$issue")" == open ]] || fail "story $number is closed" 3
     find_board
     place="$(places | jq -r --arg n "$number" '.[$n] // "todo"')"
-    [[ "$place" == to-test ]] || fail "story $number is not to be tested: it is in '$place' on the board" 3
+    # no pull request moves a manual test to "To test"
+    [[ "$place" == to-test || ("$place" == in-progress && "$(jq -r "$jq_repo kind" <<< "$issue")" == test) ]] || fail "story $number is not to be tested: it is in '$place' on the board" 3
 }
 say() { # <issue number> <file>
     post POST "repos/$plan/issues/$1/comments" "$(jq -n --rawfile body "$2" '{body: $body}')" > /dev/null

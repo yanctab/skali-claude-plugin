@@ -90,6 +90,12 @@ On rejection, return to the orchestrator:
 > `/prd-to-issues <issue-number>` first to produce implementation
 > slices, then invoke `/execute` on one of those slices.
 
+Reject it too when `type:` at the top says `test`. That is a manual test, and
+there is nothing to build. Return instead:
+
+> This is a manual test, not something to build. A test session runs it with
+> `/skali:tester <issue-number>`, or the developer when it is by hand.
+
 On acceptance, parse:
 
 - Title and number

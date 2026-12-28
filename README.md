@@ -211,8 +211,10 @@ it was planned in, or another one with `--repo`. A session can only start
 stories of the repo it is in.
 
 A second label says what it is: `type/story` for something new or changed,
-`type/bug` for a fault, or `type/test` for a check of finished work, which
-builds nothing. It is a story unless `--type` says otherwise.
+`type/bug` for a fault, or `type/test` for a manual test of finished work.
+A test session runs a manual test, or you do when it is also marked by hand; a
+session that writes code leaves it alone. Automated tests are part of the story
+they test. It is a story unless `--type` says otherwise.
 
 On Gitea a story moves over the board by itself: "In progress" when a session
 takes it, so that no other session does the same work, and "To test" when its

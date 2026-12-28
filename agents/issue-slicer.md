@@ -77,7 +77,12 @@ Break the PRD into tracer-bullet slices. For each slice, capture:
 - **Title** — short descriptive name
 - **Type** — HITL or AFK
 - **Kind** — story (something new or changed), bug (a fault to mend) or test
-  (a check of finished work, which builds nothing)
+  (a manual test of finished work: somebody tries it in a browser or on the
+  command line). Automated tests are never a slice of their own: they belong
+  to the slice they test. Add a test slice only when something has to be
+  tried by hand that the automated tests cannot cover. It is AFK when a test
+  session can run it, and HITL when it takes a person, such as a real account
+  or a judgement of how it looks
 - **Blocked by** — other slices (if any) that must complete first
   (by their number in this list)
 - **User stories covered** — which PRD user stories this addresses,

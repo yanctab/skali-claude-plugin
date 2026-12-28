@@ -197,6 +197,11 @@ expect "one label for each repo" "repo/app,repo/other" \
 agent_api PATCH "/repos/club/plan/issues/${away##*/}" '{"state":"closed"}' > /dev/null
 
 # --- the tester ---
+manual=$(work story create --feature F1 --title "Try it on a phone" --type test --body-file "$text")
+work story start "$manual"
+expect "a manual test is taken, and passes without a pull request" "In progress done Done closed" \
+    "$(place "${manual##*/}") $(result work story pass "$manual") $(place "${manual##*/}") $(work story view "$manual" | sed -n 's/^state:\t//p')"
+expect "a story in progress that is no manual test cannot pass" refused "$(work story move 1 in-progress; result work story pass 1)"
 work story move 1 to-test
 echo "Steps: search for nothing. It stops." > "$text"
 expect "a story that is not to be tested cannot pass" refused "$(result work story pass 2)"
@@ -229,7 +234,7 @@ listed() { # <part of a row>
     grep -qF -- "$1" <<< "$list" && echo "listed"
 }
 expect "each with its address" listed "$(listed "| [F1]($feature) |")"
-expect "with their stories" listed "$(listed '| Borrow a book | 3 of 7 | 4 todo |')"
+expect "with their stories" listed "$(listed '| Borrow a book | 4 of 8 | 4 todo |')"
 expect "a feature without stories" listed "$(listed '| A \| pipe | no slices | none |')"
 expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 

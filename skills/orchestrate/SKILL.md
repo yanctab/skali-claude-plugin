@@ -63,7 +63,8 @@ belongs to before you name it.
 - On Gitea a PRD can have slices for several repos. Give each session the
   slices with the `repo` that it has a clone of; it cannot start the others.
 - Only a slice with the status `open` and an empty `waits_for` can be
-  started. One with `by_hand` is for the developer.
+  started. One with `by_hand` is for the developer. One with the type
+  `test` is a manual test: give it to a tester, never to a worker.
 - Compare the `## Files` sections of the slices that would run at the
   same time. Two PRDs that change the same files go after each other, or
   to the same session.
