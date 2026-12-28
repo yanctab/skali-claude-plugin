@@ -21,7 +21,8 @@ scripts/project.sh project club > /dev/null
 scripts/project.sh repo club app > /dev/null
 
 export GITEA_CLI_CONFIG_DIR=$XDG_CONFIG_HOME/skali-factory/gt
-export GIT_CONFIG_GLOBAL=$XDG_CONFIG_HOME/gitconfig
+# the agents' settings, apart from those that `just admin` made for the owner
+export GIT_CONFIG_GLOBAL=$XDG_CONFIG_HOME/agent-gitconfig
 git config --global user.name test
 git config --global user.email test@factory.local
 git config --global "credential.$base.helper" '!gt auth git-credential'
