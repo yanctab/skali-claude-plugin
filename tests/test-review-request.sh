@@ -24,11 +24,7 @@ CREATOR="agents/pr-creator.md"
 
 # the orchestrating session, when it marks one ready
 check_criterion "orchestrate asks the maintainer for a review when it marks one ready" \
-    "says $ORCHESTRATE 'gh pr edit <n> --add-reviewer <name>' && says $ORCHESTRATE 'run \`skali-maintainer\`'"
-for f in $ORCHESTRATE commands/orchestrate.md; do
-    check_criterion "$f may run skali-maintainer and add a reviewer" \
-        "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-maintainer)' && grep '^allowed-tools:' $f | grep -qF 'Bash(gh pr edit * --add-reviewer *)'"
-done
+    "says $ORCHESTRATE '\`skali-work pr ready\` also asks the maintainer for a review'"
 
 # pr-creator, for a pull request that is not a draft: skali-work asks, see
 # test-skali-work.sh

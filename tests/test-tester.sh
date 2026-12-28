@@ -45,6 +45,12 @@ check_criterion "only what the automated tests do not cover" \
     "says 'only what the automated tests do not cover'"
 check_criterion "a fault becomes a new issue or a fix pull request" \
     "says 'becomes a new issue or a fix pull request'"
+check_criterion "on Gitea it tests the stories in To test" \
+    "says 'yours are those with the status \`to-test\`'"
+check_criterion "it writes the result of each story" \
+    "says '\`skali-work story pass <number> --body-file <file>\`' && says '\`skali-work story fail <number> --body-file <file>\`'"
+check_criterion "a story that was not tested in full stays in To test" \
+    "says 'You could not test it all, a person has to judge it, or it only has remarks:** leave it in'"
 check_criterion "a report names the commit" "says 'what was tested, the commit, and the verdict'"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:tester [pull request]\` |' README.md"
 

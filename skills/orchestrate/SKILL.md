@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh), Bash(gh issue view *), Bash(gh issue list *), Bash(gh pr list *), Bash(gh pr view *), Bash(gh pr ready *), Bash(gh pr edit * --add-reviewer *), Bash(skali-maintainer), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -15,9 +15,12 @@ write the code. You do not implement slices, and you do not merge.
 Read this again every time. Never answer from memory: the other sessions
 and the developer change it while you are not looking.
 
-- Run `${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh` for the open PRDs and
-  the status of their slices.
-- `gh pr list` for open pull requests. A worker's is a draft while it waits
+- `skali-work where` says whether this repo is on GitHub or on Gitea. The
+  other `skali-work` commands are the same on both. On Gitea a PRD is a
+  feature (`F3`) and a slice a story, and a story has a place on the board.
+- `skali-work feature list` for the open PRDs and the status of their
+  slices, `skali-work feature view` and `skali-work story view` to read one.
+- `skali-work pr list` for open pull requests. A worker's is a draft while it waits
   for CI, a fix or an answer, and ready when the developer can merge it.
   Nobody tests it before the merge.
 - ListAgents for the other sessions, and `git worktree list` for the
@@ -108,25 +111,38 @@ at in the next round, or when the developer asks. A version goes to
 production only after a tester has tried it. The tester works on no PRD of
 its own.
 
+On Gitea a merged story waits in "To test" on the board. The tester closes
+each one that works, and sends one that does not back to "Todo" with a
+report. It is then `ready` again: give it to the session that wrote the
+code, without a new issue. When it is merged again, only that story is
+tested again. Where the repo has no test environment, the tester runs the
+latest `main` itself.
+
 **Marking a pull request ready.** Workers open theirs as drafts, which
-GitHub does not let anyone merge. You alone mark one ready, with
-`gh pr ready <n>`, when all of this is true:
+nobody can merge. You alone mark one ready, with
+`skali-work pr ready <url>`, when all of this is true:
 
 - CI is green on the newest commit, and there are no conflicts with `main`:
-  `gh pr view <n> --json isDraft,headRefOid,mergeable,statusCheckRollup`
+  in `skali-work pr view <url>`, `checks` is `passed` and `conflicts` is `no`
 - no question to the developer is open
 
-That is enough: nobody tests it before the merge. When you mark it ready,
-also ask the maintainer for a review, since a pull request of the agents'
-account is not in their own list. First run `skali-maintainer`: it prints
-the maintainer's GitHub name. Then run
-`gh pr edit <n> --add-reviewer <name>`, with that name. When no maintainer
-name is set, or the pull request was opened by the maintainer's own
-account, which GitHub refuses, go on without a reviewer, and say so. Only
-then tell the developer that it is ready to merge, with the link, the commit and what was
-not verified, which is what the tester tries after the merge. When you hear
-of a fault in one that is ready, turn it back with `gh pr ready <n> --undo`
-and tell the developer.
+That is enough: nobody tests it before the merge. The command refuses when
+the first is not true. Never go around that.
+
+On Gitea there is no CI: the worker runs `skali-work pr check <url>`, which
+lints and tests the pull request together with the latest `main`. When
+`checks` is `none` or `outdated`, ask the worker to run it, also after
+another merge. Do one draft at a time: check it, mark it ready, and have it
+merged before the next one is checked, or that check is outdated again.
+
+`skali-work pr ready` also asks the maintainer for a review, since a pull
+request of the agents' account is not in their own list. When it says that
+there is no reviewer, because no maintainer name is set, or because it was
+opened by the maintainer's own account, go on without a reviewer, and say
+so. Only then tell the developer that it is ready to merge, with the link,
+the commit and what was not verified, which is what the tester tries after
+the merge. When you hear of a fault in one that is ready, turn it back with
+`skali-work pr draft <url>` and tell the developer.
 
 - A PRD whose slices are all closed can be closed after the tester's
   round, when its faults are fixed or have an issue: ask the developer.

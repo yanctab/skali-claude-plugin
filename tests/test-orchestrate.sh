@@ -22,7 +22,13 @@ says() { tr -s '\n ' ' ' < "$SKILL" | grep -qF -- "$1"; }
 check_criterion "the command includes the skill" "grep -qF '$SKILL' $COMMAND"
 check_criterion "Claude may invoke the command itself" \
     "! grep -q 'disable-model-invocation' $COMMAND"
-check_criterion "the script it runs exists" "[ -x scripts/list-prds.sh ] && says 'scripts/list-prds.sh'"
+check_criterion "it reads the PRDs and the pull requests on GitHub and on Gitea" \
+    "says '\`skali-work feature list\` for the open PRDs' && says '\`skali-work pr list\` for open pull requests'"
+check_criterion "it never calls gh, which a repo on Gitea refuses" "! grep -qE '\bgh (pr|issue)\b' $SKILL $COMMAND"
+check_criterion "without CI the worker runs the check, and again when main has changed" \
+    "says 'When \`checks\` is \`none\` or \`outdated\`, ask the worker to run it'"
+check_criterion "a story that failed goes back to the session that wrote it" \
+    "says 'give it to the session that wrote the code, without a new issue'"
 check_criterion "one PRD per session" "says 'One PRD per session, and one session per PRD.'"
 check_criterion "a single issue may also go to a session" \
     "says 'A single issue may also go to a session'"
@@ -58,7 +64,7 @@ check_criterion "it does not implement or merge" \
     "says 'You do not implement slices, and you do not merge.'"
 for f in $SKILL $COMMAND; do
     check_criterion "$f may not edit files, merge or create" \
-        "! grep '^allowed-tools:' $f | grep -qE 'Edit|Write|gh pr merge|gh issue create'"
+        "! grep '^allowed-tools:' $f | grep -qE 'Edit|Write|merge|create|story (move|pass|fail)|skali-work \*'"
     check_criterion "$f may see and message the sessions" \
         "grep '^allowed-tools:' $f | grep -q 'ListAgents, SendMessage'"
 done

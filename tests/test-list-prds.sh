@@ -129,7 +129,7 @@ check_criterion "a failed search fails the script and is not reported as no PRDs
     "[ $CODE -ne 0 ] && ! has_row 'No open PRDs'"
 
 check_criterion "the skill runs the script" \
-    "grep -qxF '\${CLAUDE_PLUGIN_ROOT}/scripts/list-prds.sh' skills/list-prds/SKILL.md"
+    "grep -qxF 'skali-work feature list' skills/list-prds/SKILL.md && grep -qF '/../scripts/list-prds.sh' bin/skali-work"
 check_criterion "the command includes the skill" \
     "grep -qF 'skills/list-prds/SKILL.md' commands/list-prds.md"
 for f in skills/list-prds/SKILL.md commands/list-prds.md; do

@@ -33,8 +33,8 @@ check_criterion "commands/review-pr.md has disable-model-invocation: true" \
 check_criterion "commands/review-pr.md allows Agent tool" \
     "grep -q 'Agent' '$COMMAND_FILE'"
 
-check_criterion "commands/review-pr.md allows Bash(gh *)" \
-    "grep -q 'Bash(gh' '$COMMAND_FILE'"
+check_criterion "it may only read the pull request, on GitHub or Gitea" \
+    "! grep -hE '^(allowed-)?tools:' '$COMMAND_FILE' '$SKILL_FILE' '$AGENT_FILE' | grep -vqF 'Bash(skali-work pr view *), Bash(skali-work pr diff *)' && ! grep -qE '\bgh (pr|\*)' '$COMMAND_FILE' '$SKILL_FILE' '$AGENT_FILE'"
 
 check_criterion "commands/review-pr.md includes skills/review-pr/SKILL.md" \
     "grep -q 'skills/review-pr/SKILL.md' '$COMMAND_FILE'"

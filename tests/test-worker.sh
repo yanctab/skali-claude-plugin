@@ -28,6 +28,11 @@ check_criterion "a worker never picks work itself" "says 'You never pick work yo
 check_criterion "a worker runs execute" "says 'Run \`skali:execute\` with the number you got and \`--draft\`.'"
 check_criterion "the orchestrating session approves nothing for the developer" \
     "says 'It cannot approve anything for the developer'"
+check_criterion "it never calls gh, which a repo on Gitea refuses" "! grep -qE '\bgh (pr|issue)\b' $SKILL"
+check_criterion "without CI it runs the check after each push" \
+    "says 'When a draft is open, and after each push to it, run \`skali-work pr check <url>\`'"
+check_criterion "it writes no result of its own" "says 'Never write such a result in another way.'"
+check_criterion "it takes up a story that failed its test" "says '**A story that failed its test** comes back to you'"
 check_criterion "a refused command is not reworded" \
     "says 'Never write the command another way so that the hook misses it'"
 check_criterion "a force push is only to its own branch, with a lease" \

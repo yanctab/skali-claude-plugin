@@ -50,15 +50,15 @@ check_criterion "the pr-creator command takes --draft too, and keeps it out of t
 check_criterion "a worker never marks a pull request ready" \
     "says $WORKER 'You never mark it ready'"
 check_criterion "it turns one back before it pushes more" \
-    "says $WORKER '\`gh pr ready <n> --undo\`' && says $WORKER 'Before you push anything more'"
+    "says $WORKER '\`skali-work pr draft <url>\`' && says $WORKER 'Before you push anything more'"
 check_criterion "execute does not ask for the merge of a draft" \
     "says $EXECUTE 'With \`--draft\`, do not ask the developer to merge'"
 for f in $ORCHESTRATE commands/orchestrate.md; do
     check_criterion "$f may mark a pull request ready" \
-        "grep '^allowed-tools:' $f | grep -qF 'Bash(gh pr ready *)'"
+        "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-work pr ready *)'"
 done
 check_criterion "no agent on the way is told to mark it ready" \
-    "! grep -qF 'gh pr ready' $EXECUTE $LOOP $RUNNER $CREATOR"
+    "! grep -qE '(gh|skali-work) pr ready' $EXECUTE $LOOP $RUNNER $CREATOR"
 for condition in 'CI is green on the newest commit' 'there are no conflicts' \
     'no question to the developer is open'; do
     check_criterion "it is marked ready only when: $condition" "says $ORCHESTRATE '$condition'"

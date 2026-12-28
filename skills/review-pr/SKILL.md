@@ -1,9 +1,9 @@
 ---
 name: review-pr
-description: Review a GitHub pull request. Dispatches the pr-reviewer agent and relays the structured verdict.
+description: Review a pull request, on GitHub or Gitea. Dispatches the pr-reviewer agent and relays the structured verdict.
 model: sonnet
 disable-model-invocation: true
-allowed-tools: Agent, Bash(gh *)
+allowed-tools: Agent, Bash(skali-work pr view *), Bash(skali-work pr diff *)
 ---
 
 # Review PR
