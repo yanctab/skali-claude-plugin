@@ -112,6 +112,24 @@ git tag -d v0.2.0 > /dev/null 2>&1
 check_criterion "a tag that exists only in the origin is refused" \
     "refused 0.2.0 'the tag v0.2.0 exists' && [ \"\$(tag_commit v0.2.0)\" = $released ]"
 
+# with the work on Gitea, the tag goes to GitHub, on the commit that is there
+git clone -q --bare "$tmp/seed" "$tmp/github.git"
+github() {
+    git -C "$tmp/github.git" "$@"
+}
+git config --file "$tmp/gitconfig" "url.$tmp/github.git.insteadOf" git@github.com:club/plugin.git
+export GIT_CONFIG_GLOBAL="$tmp/gitconfig"
+git tag -d v0.2.0 > /dev/null 2>&1
+echo '{"service": "gitea", "releases": "https://github.com/club/plugin"}' > .skali.json
+check_criterion "a version that is not on GitHub yet is refused" \
+    "refused 0.2.0 'main on GitHub has version 0.1.3, not 0.2.0' && [ -z \"\$(github tag)\" ]"
+github fetch -q "$tmp/origin.git" main
+synced="$(github commit-tree 'FETCH_HEAD^{tree}' -p main -m "feat: sync main")"
+github update-ref refs/heads/main "$synced"
+just release-tag 0.2.0 > "$tmp/out" 2>&1
+check_criterion "it tags the commit on GitHub, which is another one there" \
+    "[ \"\$(github rev-parse -q --verify 'refs/tags/v0.2.0^{commit}')\" = $synced ] || { cat '$tmp/out'; false; }"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All release tests passed."

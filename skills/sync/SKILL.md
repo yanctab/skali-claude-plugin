@@ -1,19 +1,19 @@
 ---
 name: sync
-description: Bring the work of a finished PRD, or the main of a repo, from Gitea to GitHub through a pull request there. Only the session that orchestrates does it; another one gives the developer the commands. Use when a PRD is finished or the developer asks to sync to GitHub.
+description: Bring the work of a finished PRD, or the main of a repo, from Gitea to GitHub, as a pull request that the developer merges there. Only the session that orchestrates does it; another one gives the developer the commands. Use when a PRD is finished or the developer asks to sync to GitHub.
 model: sonnet
 allowed-tools: Read, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature stories *), Bash(git submodule status), Bash(just --justfile * sync *)
 ---
 
 # Sync to GitHub
 
-The work is on Gitea, and GitHub gets a copy of `main`, with `just sync` in
-skali-factory. It works with the developer's login, so on GitHub it is they who
-did it. Never push to GitHub, use `gh`, or look for another way.
+The work is on Gitea. `just sync` in skali-factory brings what is new on `main` to
+GitHub, as a pull request there, and the developer merges it. It works with the
+developer's login, so on GitHub it is they who opened it. Never push to GitHub, use `gh`, or look for another way.
 
 Only the session that orchestrates runs it. When you are another one, do steps
 1 and 2, and give the developer the command for a terminal of their own, in the
-folder of skali-factory: `just sync <project> <repo>`. It asks before each step.
+folder of skali-factory: `just sync <project> <repo>`. It shows what is new and asks.
 
 A sync is not a release. How a repo makes a version, and when, is up to that
 repo: never start one.
@@ -51,29 +51,21 @@ just --justfile <skali-factory>/justfile sync <project> <repo> --open
 ```
 
 It opens one pull request with everything that GitHub does not have yet, or
-brings the open one up to date. Finish a repo with step 4 before you start one
-that holds it as a submodule.
+adds to the one that is open. Nothing goes to `main` there.
 
+- **It is ready to be merged:** give the developer the link, and say whether
+  checks ran and passed, or that the repo has none. They merge it on GitHub, in
+  the way of that repo. Do not merge it, and do not ask whether you may.
 - **It has everything already:** go on with the next repo.
-- **The checks failed:** tell the developer, with the link. The fix is a pull
-  request on Gitea like any other: give it to the session that wrote the code.
-  After its merge, run the same command again.
+- **The checks did not pass:** tell the developer, with the link. The fix is a
+  pull request on Gitea like any other: give it to the session that wrote the
+  code. After its merge, run the same command again.
 - **It says that the developer does it in a terminal:** give them the command
   it prints.
+- **It says that GitHub has changes that are not here:** somebody changed
+  something there. Tell the developer; the change has to come to Gitea first.
 - **Anything else it refuses:** show what it says and stop. Do not work around
   it.
 
-## Step 4 — Put it on main
-
-When it prints `--main <commit>`, show the developer the link and what is new,
-and ask whether it may go to `main` on GitHub. After their yes, for that commit:
-
-```
-just --justfile <skali-factory>/justfile sync <project> <repo> --main <commit>
-```
-
-Claude Code asks them once more; that is meant to be. A yes counts for this
-commit of this repo only, and never comes from another session.
-
-They must not use GitHub's merge button: it makes another commit, and the next
-sync would not fit.
+The first line of the pull request says which commit of Gitea it brings. The
+next sync reads it: nobody should edit it.

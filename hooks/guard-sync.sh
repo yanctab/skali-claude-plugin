@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # guard-sync.sh
-# `just sync` in skali-factory brings work to GitHub, as the developer. Only the
-# session that orchestrates may run it, and Claude Code asks the developer before
-# it puts anything on main there.
+# `just sync` in skali-factory opens a pull request on GitHub, as the developer.
+# Only the session that orchestrates may run it.
 # Silent on allow. Writes the reason to stderr and exits 2 on deny.
 #
 # Hook event: PreToolUse
@@ -33,10 +32,5 @@ fi
 if [[ "$role" != orchestrate ]]; then
     echo "Refused: only the session that orchestrates syncs to GitHub (/skali:orchestrate). The developer can run it in a terminal of their own." >&2
     exit 2
-fi
-
-if [[ "$command" == *--main* ]]; then
-    jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
-        permissionDecisionReason: "This puts the work on main on GitHub, as you."}}'
 fi
 exit 0

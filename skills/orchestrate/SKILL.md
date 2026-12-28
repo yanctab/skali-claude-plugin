@@ -162,8 +162,7 @@ the merge. When you hear of a fault in one that is ready, turn it back with
 - A PRD whose slices are all closed can be closed after the tester's
   round, when its faults are fixed or have an issue: ask the developer.
   On Gitea, its work then goes to GitHub: load `skali:sync` with the PRD. You
-  open the pull request there yourself, and it goes to `main` after the
-  developer's yes. It is no release.
+  open the pull request there, and the developer merges it. It is no release.
 - A PRD with only a check by hand left: suggest moving that check to the
   PRD for checks by hand, if the repo has one, and closing the PRD.
 - When ready work runs out, suggest what to plan next:

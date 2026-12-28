@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The first step of a release: a pull request with the new version. The version
 # is bumped from origin/main in a worktree of its own, so the checkout is left
-# alone. After the merge: just release-tag <version>.
+# alone. After the merge: sync it to GitHub, merge it there, and then
+# just release-tag <version>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,11 +41,11 @@ mv "$tree/$plugin_json.tmp" "$tree/$plugin_json"
 git -C "$tree" add "$plugin_json"
 git -C "$tree" commit -qm "$title"
 git -C "$tree" push -q origin "HEAD:refs/heads/$branch"
-echo "Version $new. After the merge, set the tag with \`just release-tag $new\`." > "$tree/.git-release-body"
+echo "Version $new. After the merge, sync it to GitHub, merge it there, and set the tag with \`just release-tag $new\`." > "$tree/.git-release-body"
 (cd "$tree" && bin/skali-work pr create --title "$title" --body-file .git-release-body) || {
     echo "The branch $branch is pushed, but the pull request was not opened: open it by hand."
     exit 1
 }
 
 echo ""
-echo "After the merge: just release-tag $new"
+echo "After the merge: sync it to GitHub, merge it there, and then: just release-tag $new"

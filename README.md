@@ -191,10 +191,10 @@ machine. The repo says which in `.skali.json`, in its main folder:
 Nothing is guessed. Without the file, or when the remote `origin` is on the
 other service, the skills stop and change nothing. In a repo for Gitea, a
 hook also refuses `gh` and a push to GitHub: there, main gets to
-GitHub with `just sync` in skali-factory. Another hook lets only the
-session that orchestrates run that, and has Claude Code ask you before
-anything goes to `main` on GitHub. That prevents mistakes; it is no lock, since
-every session on your machine runs as you.
+GitHub with `just sync` in skali-factory. That opens a pull
+request, which you merge there. Another hook lets only the session that
+orchestrates run it. That prevents mistakes; it is no lock, since every session
+on your machine runs as you.
 
 The skills that plan and build call one program for both, `skali-work`:
 
@@ -295,7 +295,7 @@ Hooks stop the mistakes that prose rules do not:
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
 | refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
-| guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates, and Claude Code asks you before anything goes to `main` there |
+| guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
 | rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
@@ -591,7 +591,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
 | `/skali:review-pr <pr>` | Review a pull request; returns `approved`, `needs-fix` or `halt` with findings |
-| `/skali:sync [PRD \| repo]` | Bring finished work from Gitea to GitHub: a pull request there, and `main` after your yes. Only in the session that orchestrates; another one gives you the commands |
+| `/skali:sync [PRD \| repo]` | Bring finished work from Gitea to GitHub, as a pull request that you merge there. Only in the session that orchestrates; another one gives you the commands |
 | `/skali:commit` | Stage changes and create a conventional commit with approval |
 | `/skali:pr-creator [--draft]` | Push the current branch and open a pull request, or a draft |
 
@@ -617,19 +617,18 @@ not part of `just test`; run them with `just evals`.
 
 ### Releasing
 
-A release takes three steps, since `main` changes only through a pull request
-and the work is on Gitea, while Claude Code installs the plugin from GitHub.
+A release is a version of what is on GitHub, where Claude Code installs the
+plugin from. The work is on Gitea, so it takes these steps:
 
 1. `just release` asks for the bump (major, minor or patch), bumps the
    version of `origin/main` in a worktree of its own, runs lint and test,
-   pushes the branch `chore/release-vX.Y.Z` and opens its pull request.
-2. After the squash merge, `just release-tag X.Y.Z` sets the tag `vX.Y.Z`
-   on the commit of `main` that brought in that version. It refuses when
-   `origin/main` does not have the version, or when the tag exists.
-3. In skali-factory, `just sync skali skali-claude-plugin` opens a pull request
-   on GitHub, where CI runs. Run it again when that has passed: it puts `main`
-   and the tag there. The tag starts the release workflow, which creates the
-   GitHub release.
+   pushes the branch `chore/release-vX.Y.Z` and opens its pull request in Gitea.
+2. After that merge, in skali-factory: `just sync skali skali-claude-plugin`. It
+   opens a pull request on GitHub, where CI runs. Merge it there.
+3. `just release-tag X.Y.Z` sets the tag `vX.Y.Z` on GitHub, on the commit of
+   `main` there that brought in that version. It refuses when `main` on GitHub
+   does not have the version, or when the tag exists. The tag starts the release
+   workflow, which creates the GitHub release.
 
 A tag `v*` cannot be moved or deleted, and a published release cannot be
 changed: a faulty release is followed by the next version. The first release
