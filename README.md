@@ -248,6 +248,41 @@ These work on both: `planning-session`, `new-prd`, `new-tile`,
 `worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
+### One folder for a project
+
+Keep the clones of a project on Gitea next to each other, with skali-factory
+among them, and name each folder after its repo:
+
+```
+my-project/
+  skali-factory/
+  skali/
+  skali-claude-plugin/
+```
+
+The session that orchestrates looks for skali-factory next to the repo it is in,
+to bring finished work to GitHub. Elsewhere it works too, but then it has to ask
+you where it is.
+
+**Start each session in a repo, not in the folder above them.** The skills and
+hooks read `.skali.json`, `CLAUDE.md` and the git remote of the repo they are in.
+
+| Session | Start it in |
+|---|---|
+| worker | the repo whose stories it does; it cannot start those of another |
+| orchestrator | any repo of the project: features and stories are the same from each |
+| tester | the repo that has what it tests, such as the test environment |
+
+A session works in the folder it was started in. To give it another repo to
+read along in as well:
+
+```sh
+claude --add-dir ../skali-factory
+```
+
+A change in another repo is a story of its own, with its own pull request, done
+by a session in that repo.
+
 ### Guard rails
 
 Hooks stop the mistakes that prose rules do not:
@@ -260,6 +295,7 @@ Hooks stop the mistakes that prose rules do not:
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
 | refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
+| guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates, and Claude Code asks you before anything goes to `main` there |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
 | rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
