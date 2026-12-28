@@ -30,6 +30,7 @@ It prints a JSON list with one entry for each slice:
 - `blocked_by` — the numbers of the slices that come first
 - `waits_for` — those of them whose work is not merged yet, also when they belong to another PRD
 - `pr` — the URL of its open pull request
+- `repo`, `here` — the repo that the slice changes, and whether you are in it
 
 Do not look anything up yourself: this is the whole state.
 
@@ -45,6 +46,7 @@ Never dispatch, in any mode, and record the reason instead:
 
 - a slice that is `working`, `review`, `to-test` or `done`
 - a slice that is **by hand** (`by_hand`). A person does it.
+- a slice for **another repo** (`here` is false). A session in a clone of that repo does it.
 - a slice that is **waiting**: without `--no-wait`, `waits_for` is not empty; with `--no-wait`, it names a slice outside the list
 - a slice that depends, directly or through others, on a by-hand slice that is not done, or on a waiting slice
 
@@ -84,7 +86,7 @@ Report each slice's outcome:
 
 | Slice | Title | Status | PR URL |
 |-------|-------|--------|--------|
-| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / by hand / skipped / halted | url |
+| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / by hand / for the repo <name> / skipped / halted | url |
 
 End with one of:
 - `Waiting for merge: <PR URL>` when a slice has an open pull request.

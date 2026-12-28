@@ -172,6 +172,10 @@ where `<N>` is the slice's number in the approved breakdown and `<PRD>` is the
 reference you were given. Repeat `--blocked-by` for every blocker, with the
 number at the end of its URL, and leave it out when there is none. The program
 records the PRD and the blockers itself, so they are not in the body. For a
+On Gitea a slice also records the repo that it changes: the one you are in.
+Add `--repo <name>` for a slice that changes another repo of the project. A
+slice has one pull request, so it changes one repo: split one that needs two,
+and make the second wait for the first. For a
 HITL slice, add the line `Type: HITL` to the body, under What to build. Using
 `mktemp` with the `slice-<N>` template fragment ensures concurrent
 `issue-slicer` invocations do not collide on a shared temp file.

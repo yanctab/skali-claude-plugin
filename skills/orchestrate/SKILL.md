@@ -60,6 +60,8 @@ belongs to before you name it.
   PRDs or one slice that others wait for. Prefer the session whose PRD it
   is closest to; it goes back to its own PRD afterwards.
 - Give a session the PRD it already knows, when it has one.
+- On Gitea a PRD can have slices for several repos. Give each session the
+  slices with the `repo` that it has a clone of; it cannot start the others.
 - Only a slice with the status `open` and an empty `waits_for` can be
   started. One with `by_hand` is for the developer.
 - Compare the `## Files` sections of the slices that would run at the

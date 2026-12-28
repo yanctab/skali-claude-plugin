@@ -84,6 +84,9 @@ check_criterion "a story names its PRD and its blockers, where list-prds reads t
     '[ "$(cat "$WORK/body")" = "$(printf "## Parent\n\n#10\n\nThe text.\n\n\n## Blocked by\n\n- Blocked by #11\n- Blocked by #12")" ]'
 work story create --feature 10 --title Search --body-file "$WORK/text.md" > /dev/null
 check_criterion "a story without blockers can start" 'grep -q "^None — can start immediately" "$WORK/body"'
+check_criterion "a slice for another repo is refused on GitHub, where it is an issue of that repo" \
+    '! work story create --feature 10 --title x --body-file "$WORK/text.md" --repo other && [ ! -s "$WORK/calls" ] &&
+     work story create --feature 10 --title x --body-file "$WORK/text.md" --repo app > /dev/null'
 check_criterion "a missing title is refused" '! work story create --feature 10 --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 check_criterion "a missing PRD is refused" '! work story create --title x --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 
@@ -95,7 +98,7 @@ check_criterion "it tells a PRD from a story" \
 # the state of the stories
 body() { printf '## Parent\r\n\r\n#%s\r\n\r\n%s\n\n## Blocked by\n\n%s\n\n## Files\n\n- see #99\n' "$1" "$3" "$2"; }
 jq -n --arg a "$(body 10 None '')" --arg b "$(body '10 (the PRD)' '- Blocked by #11' '')" \
-    --arg c "$(body 10 $'- Blocked by #12\n- Blocked by #50' 'Type: HITL')" --arg d "$(body 100 None 'About #10')" '
+    --arg c "$(body 10 $'- Blocked by #12\n- Blocked by #50' '**Type:** HITL')" --arg d "$(body 100 None 'About #10')" '
     [{number: 13, title: "C", body: $c, state: "OPEN", url: "u13"}, {number: 11, title: "A", body: $a, state: "CLOSED", url: "u11"},
      {number: 12, title: "B", body: $b, state: "OPEN", url: "u12"}, {number: 14, title: "D", body: $d, state: "OPEN", url: "u14"}]' > "$WORK/issues.json"
 echo '[{"url": "p1", "title": "One", "isDraft": false, "body": "Closes #12"}, {"url": "p2", "title": "Two", "isDraft": true, "body": "Closes #130, see #13"}]' > "$WORK/prs.json"
@@ -103,7 +106,14 @@ echo '{"state": "OPEN"}' > "$WORK/view-50.json"
 check_criterion "only the stories of the PRD, with their state and what they wait for" \
     '[ "$(work feature stories 10 | jq -c "map([.number, .status, .by_hand, .blocked_by, .waits_for, .pr])")" = \
        "[[11,\"done\",false,[],[],null],[12,\"review\",false,[11],[],\"p1\"],[13,\"open\",true,[12,50],[12,50],null]]" ]'
+check_criterion "each is for this repo" '[ "$(work feature stories 10 | jq "all(.here)")" = true ]'
+work feature stories 10 > /dev/null
 check_criterion "it takes few requests: two lists, and one for a blocker elsewhere" '[ "$(wc -l < "$WORK/calls")" -eq 3 ]'
+
+cp "$WORK/issues.json" "$WORK/short.json"
+jq 'map(.body += ("x" * 60000))' "$WORK/short.json" > "$WORK/issues.json"
+check_criterion "slices with long texts are listed too" '[ "$(work feature stories 10 | jq length)" -eq 3 ]'
+mv "$WORK/short.json" "$WORK/issues.json"
 
 # pull requests
 check_criterion "a pull request closes its story, and the maintainer is asked for a review" \
