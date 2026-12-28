@@ -18,6 +18,10 @@ lint:
 test:
     @scripts/test.sh
 
+# try features, stories and pull requests on a Gitea of its own (needs skali-factory)
+test-gitea:
+    @tests/gitea-round.sh
+
 # run the live agent evals with the claude CLI (slow, costs tokens)
 evals:
     @SKALI_RUN_EVALS=1 bash tests/test-evals.sh

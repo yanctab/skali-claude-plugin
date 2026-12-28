@@ -10,9 +10,10 @@
 set -euo pipefail
 
 url="${1:-}"
+work="$(dirname "${BASH_SOURCE[0]}")/skali-work"
 pause="${WAIT_FOR_MERGE_SECONDS:-60}"
 
-if [[ ! "$url" =~ ^https://[^/]+/[^/]+/[^/]+/pull/[0-9]+$ ]]; then
+if [[ ! "$url" =~ ^https?://[^/]+/[^/]+/[^/]+/pulls?/[0-9]+$ ]]; then
     echo "give the URL of a pull request" >&2
     exit 2
 fi
@@ -20,14 +21,19 @@ fi
 failed=0
 while true; do
     # a network that is away for a moment does not end the wait
-    if state="$(gh pr view "$url" --json state --jq .state 2> /dev/null)"; then
+    if state="$("$work" pr state "$url" 2> /dev/null)"; then
         failed=0
     else
         state=""
         failed=$((failed + 1))
     fi
     case "$state" in
-        MERGED) echo "merged: $url"; exit 0 ;;
+        MERGED)
+            echo "merged: $url"
+            # on Gitea, its story is now ready to be tested
+            "$work" pr merged "$url" || echo "its story could not be moved to \"To test\"" >&2
+            exit 0
+            ;;
         CLOSED) echo "closed without a merge: $url"; exit 1 ;;
     esac
     if [[ $failed -ge 10 ]]; then

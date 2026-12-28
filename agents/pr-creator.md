@@ -1,9 +1,9 @@
 ---
 name: pr-creator
-description: Pushes the current branch and opens a GitHub pull request. Always invoked with a title and body. Returns the PR URL.
+description: Pushes the current branch and opens a pull request, on GitHub or Gitea. Always invoked with a title and body. Returns the PR URL.
 model: haiku
 effort: low
-tools: Bash(git *), Bash(gh *), Bash(skali-maintainer)
+tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work pr create *)
 ---
 
 You are opening a pull request for the current branch.
@@ -11,6 +11,7 @@ You are opening a pull request for the current branch.
 You will be given:
 - **title** — the PR title
 - **body** — the PR description
+- **story** (optional) — the story it is for, a number or a URL
 - **`--draft`** (optional) — open the pull request as a draft
 
 You never rewrite history: no rebase, no force push. Pull requests are
@@ -47,39 +48,24 @@ not push again: return failure to the caller with git's message.
 
 ## Step 4 — Open the PR
 
-```
-gh pr create --title "<title>" --body "<body>"
-```
-
-When you were given `--draft`:
+Write the body to a file of its own, from `mktemp -t pr-XXXXXX.md`. Then:
 
 ```
-gh pr create --draft --title "<title>" --body "<body>"
+skali-work pr create --title "<title>" --body-file <file>
 ```
 
-If GitHub refuses it because the repo has no draft pull requests, do not
+Add `--story <story>` when you were given a story: the program writes the
+line that links the two. Add `--draft` when you were given `--draft`.
+
+If it is refused because the repo has no draft pull requests, do not
 open the pull request without `--draft` instead: return failure to the
 caller with the message, and say that the branch is pushed.
 
-## Step 5 — Ask for a review
+## Step 5 — Report
 
-A draft gets no reviewer: the orchestrating session asks for one when it
-marks the pull request ready. Skip this step when you were given `--draft`.
+`skali-work` asks the maintainer for a review, since a pull request of the
+agents' account is not in their own list. A draft gets no reviewer: the
+orchestrating session asks for one when it marks the pull request ready.
 
-Otherwise ask the maintainer for a review, since a pull request of the
-agents' account is not in their own list. Run `skali-maintainer`: it prints
-the maintainer's GitHub name. Then:
-
-```
-gh pr edit <url> --add-reviewer <name>
-```
-
-When it prints nothing, no maintainer name is set: go on without a
-reviewer. When GitHub refuses it because the pull request was opened by
-the maintainer's own account, also go on without a reviewer. In both cases
-the pull request stays open; say why in your report.
-
-## Step 6 — Report
-
-Return only the PR URL, and on a second line why no reviewer was added
-when Step 5 went on without one.
+Return only the PR URL that the program printed, and on a second line why no
+reviewer was added when it said so. The pull request stays open without one.

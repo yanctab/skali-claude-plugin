@@ -1,6 +1,6 @@
 ---
-description: Push the current branch and open a GitHub pull request
-allowed-tools: Bash(git *), Bash(gh *)
+description: Push the current branch and open a pull request
+allowed-tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work *)
 ---
 
 Derive the PR title and body from the current branch, then delegate to the pr-creator agent.
@@ -49,6 +49,7 @@ Invoke the pr-creator agent with the confirmed title and body:
 Pass:
 - **title** — the confirmed PR title
 - **body** — the generated PR body
+- **story** — only if the user named the story it is for
 - **`--draft`** — only if the user typed it
 
 ## Step 4 — Report

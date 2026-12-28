@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rebase-before-pr.sh
-# Blocks gh pr create when the current branch conflicts with origin/main.
+# Blocks gh pr create and skali-work pr create when the current branch conflicts with origin/main.
 # A branch that is only behind main is allowed: pull requests are
 # squash-merged, so it needs no rebase. The check uses git merge-tree,
 # which leaves the branch and the working tree untouched.
@@ -22,8 +22,8 @@ if [[ -z "$command" ]]; then
     exit 0
 fi
 
-# Only gate on gh pr create invocations
-if ! printf '%s' "$command" | grep -qE '^gh[[:space:]]+pr[[:space:]]+create\b'; then
+# Only gate on opening a pull request
+if ! printf '%s' "$command" | grep -qE '^(gh|skali-work)[[:space:]]+pr[[:space:]]+create\b'; then
     exit 0
 fi
 

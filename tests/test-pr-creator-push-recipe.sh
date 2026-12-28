@@ -29,8 +29,8 @@ get_frontmatter() {
 }
 
 # Criterion 3: frontmatter tools covers all git subcommands (not just git push)
-check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *), Bash(skali-maintainer)' \
-    "get_frontmatter '$AGENT' | grep -q '^tools: Bash(git \*), Bash(gh \*), Bash(skali-maintainer)$'"
+check_criterion 'agents/pr-creator.md declares tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work pr create *)' \
+    "get_frontmatter '$AGENT' | grep -q '^tools: Write, Bash(git \*), Bash(mktemp \*), Bash(skali-work pr create \*)$'"
 
 check_criterion 'agents/pr-creator.md fetches origin main' \
     "grep -q 'git fetch origin main' '$AGENT'"

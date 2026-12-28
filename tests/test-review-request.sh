@@ -30,16 +30,17 @@ for f in $ORCHESTRATE commands/orchestrate.md; do
         "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-maintainer)' && grep '^allowed-tools:' $f | grep -qF 'Bash(gh pr edit * --add-reviewer *)'"
 done
 
-# pr-creator, for a pull request that is not a draft
-check_criterion "pr-creator adds the reviewer to a pull request that is not a draft" \
-    "says $CREATOR 'gh pr edit <url> --add-reviewer <name>'"
-check_criterion "and none to a draft" \
-    "says $CREATOR 'A draft gets no reviewer' && ! grep -qF -- '--reviewer' $CREATOR"
-check_criterion "pr-creator may run skali-maintainer" \
-    "grep '^tools:' $CREATOR | grep -qF 'Bash(skali-maintainer)'"
+# pr-creator, for a pull request that is not a draft: skali-work asks, see
+# test-skali-work.sh
+check_criterion "pr-creator opens it with skali-work, which asks for the review" \
+    "says $CREATOR 'skali-work pr create' && says $CREATOR '\`skali-work\` asks the maintainer for a review'"
+check_criterion "and none for a draft" \
+    "says $CREATOR 'A draft gets no reviewer'"
+check_criterion "pr-creator says why there is no reviewer" \
+    "says $CREATOR 'why no reviewer was added'"
 
 # when it cannot be done
-for f in $ORCHESTRATE $CREATOR; do
+for f in $ORCHESTRATE; do
     check_criterion "$f goes on without a reviewer when no name is stored, and says so" \
         "says $f 'no maintainer name is set' && says $f 'go on without a reviewer'"
     check_criterion "$f goes on without one when the maintainer opened it" \

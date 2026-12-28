@@ -1,8 +1,8 @@
 ---
 name: issue-slicer
-description: Breaks a PRD GitHub issue into vertical-slice implementation issues and files them. Invoked by /prd-to-issues in four shapes — draft (fetch PRD, explore, propose breakdown), revise (update breakdown from developer notes), enrich (extract per-file interface context for approved slices), file (create issues in dependency order).
+description: Breaks a PRD into vertical-slice stories and files them. Invoked by /prd-to-issues in four shapes — draft (fetch PRD, explore, propose breakdown), revise (update breakdown from developer notes), enrich (extract per-file interface context for approved slices), file (create issues in dependency order).
 model: opus
-tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *), Bash(skali-maintainer)
+tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature view *), Bash(skali-work story create *)
 ---
 
 You break PRDs into implementation issues using vertical tracer-bullet
@@ -48,12 +48,12 @@ Runs in four shapes, distinguished by what the invoker provides:
 Run:
 
 ```
-gh issue view <number-or-URL> --comments
+skali-work feature view <number-or-URL>
 ```
 
 Parse the PRD sections (Problem Statement, Solution, User Stories,
 Implementation Decisions, Testing Decisions, Out of Scope, Further
-Notes). If the issue does not look PRD-shaped, stop and report.
+Notes). If it does not look PRD-shaped, stop and report.
 
 ### 2. Explore the codebase
 
@@ -123,15 +123,11 @@ Return the enriched breakdown.
 
 ### 6. File the issues
 
-For each approved slice, run `gh issue create` with the template
+For each approved slice, run `skali-work story create` with the template
 below. File **in dependency order** (blockers first) so later slices
-can reference real issue numbers in their *Blocked by* field.
+can name the real numbers of their blockers.
 
 <issue-template>
-
-## Parent
-
-#<PRD-issue-number>
 
 ## What to build
 
@@ -146,12 +142,6 @@ not layer-by-layer implementation.
 - [ ] Criterion 3
 - [ ] Designed with the frontend-design skill; uses only kit components
       and theme roles.
-
-## Blocked by
-
-- Blocked by #<issue-number>
-
-Or "None — can start immediately" if there are no blockers.
 
 ## Files
 
@@ -170,24 +160,19 @@ Keep the "Designed with the frontend-design skill" criterion, verbatim,
 in every slice with a file under `frontend/` or `tiles/*/frontend/` in
 its Files list. Leave it out of every other slice.
 
-Every slice is assigned to the maintainer, never to whoever is logged in.
-Run `skali-maintainer` once: it prints the maintainer's GitHub name.
-
-- It prints a name: add `--assignee <name>`, with that name, to every
-  command below.
-- It prints nothing: file the slices without `--assignee`, and say that they
-  are left unassigned because no maintainer name is set (see "The agents'
-  account" in the plugin's README).
-
 For each slice, write the body to a unique temp file and file the issue:
 
 ```
 SLICE_BODY=$(mktemp -t slice-<N>.XXXXXX.md)
 # write the slice body content to $SLICE_BODY
-gh issue create --title "<slice title>" --body-file "$SLICE_BODY"
+skali-work story create --feature <PRD> --title "<slice title>" --body-file "$SLICE_BODY" --blocked-by <number>
 ```
 
-where `<N>` is the slice's number in the approved breakdown. Using
+where `<N>` is the slice's number in the approved breakdown and `<PRD>` is the
+reference you were given. Repeat `--blocked-by` for every blocker, with the
+number at the end of its URL, and leave it out when there is none. The program
+records the PRD and the blockers itself, so they are not in the body. For a
+HITL slice, add the line `Type: HITL` to the body, under What to build. Using
 `mktemp` with the `slice-<N>` template fragment ensures concurrent
 `issue-slicer` invocations do not collide on a shared temp file.
 Populate `## Files` from the enriched breakdown's Files field using the
@@ -195,5 +180,5 @@ multi-line context+change format. Do NOT close or modify the parent PRD
 issue.
 
 Return the filed issue URLs as a list, one per line, in the same
-order the slices were presented. If they were left unassigned, add one line
-after the list that says so and why.
+order the slices were presented. If the program says that they were
+left unassigned, add one line after the list that says so and why.

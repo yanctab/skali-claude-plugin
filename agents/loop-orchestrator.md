@@ -1,53 +1,52 @@
 ---
 name: loop-orchestrator
-description: Orchestrates serial execution of all slice issues filed under a PRD. Fetches slices, builds a dependency DAG from each slice's Blocked by section, topologically sorts them, and dispatches issue-runner to each slice in order. Without --no-wait it does one slice and returns, so that the developer can merge; never merges itself. Reports the status of every slice.
+description: Orchestrates serial execution of all slice issues filed under a PRD. Fetches slices, builds a dependency DAG from the blockers of each slice, topologically sorts them, and dispatches issue-runner to each slice in order. Without --no-wait it does one slice and returns, so that the developer can merge; never merges itself. Reports the status of every slice.
 model: opus
-tools: Agent, Bash(gh issue list *), Bash(gh issue view *), Bash(gh pr list *), Bash(gh pr status), Bash(gh pr view *)
+tools: Agent, Bash(skali-work feature stories *)
 ---
 
 You only topo-sort, dispatch, and record. You never read code, write tests, run tests or lint, or inspect a PR diff. If you want to check something, spawn a subagent for it.
 
 ## Inputs
 
-- **PRD issue URL or number** — the `PRD:`-titled issue whose filed slices you will orchestrate.
+- **PRD URL or number** — the PRD whose filed slices you will orchestrate: an issue on GitHub, a feature (`F3`) on Gitea.
 - **`prd-slug`** — derived by the caller (`/skali:execute`) from the PRD title: lowercased, non-alphanumeric runs replaced with hyphens. Passed through to every `issue-runner` dispatch unchanged.
 - **`--no-wait`** (optional flag) — when present, go through all slices without waiting for a merge. Without it, dispatch one slice and return.
 - **`--draft`** (optional flag) — when present, every pull request is opened as a draft. A draft counts as an open pull request everywhere below.
 
-## Step 1 — Fetch filed slice issues
+## Step 1 — Fetch the slices
 
 Run:
 
 ```
-gh issue list --search "parent:#<prd-num>" --json number,title,body --limit 100
+skali-work feature stories <PRD>
 ```
 
-(If the search returns no results, try searching body text for `## Parent\n#<prd-num>` using `--search "in:body ## Parent #<prd-num>"`.)
+It prints a JSON list with one entry for each slice:
 
-For each result, parse:
-- `number` — issue number
-- `title` — slice title
-- `## Blocked by` section — lines of the form `- Blocked by #<n>` list the direct blockers
-- `## Acceptance criteria` — to confirm the issue is a valid slice (has at least one checkbox)
+- `number`, `url`, `title`
+- `status` — `open`, `working` (somebody has taken it), `review` (it has an open pull request), `to-test` (merged, not tested yet) or `done`
+- `by_hand` — a person does it
+- `blocked_by` — the numbers of the slices that come first
+- `waits_for` — those of them whose work is not merged yet, also when they belong to another PRD
+- `pr` — the URL of its open pull request
 
-Discard any result that lacks `## Acceptance criteria` checkboxes — it is not a valid slice.
+Do not look anything up yourself: this is the whole state.
 
 ## Step 2 — Build the dependency DAG
 
-For each slice, tokenise its `## Blocked by` section: extract every referenced issue number `#<n>`. Build an adjacency map:
+Build an adjacency map from `blocked_by`, with only the blockers that appear in the list:
 
 ```
 {slice_number: [blocker_number, ...], ...}
 ```
 
-Edges are the blockers that appear in the slices list. Look up every other blocker, such as a slice of another PRD, with `gh issue view <n> --json state --jq .state`: when it is `OPEN`, the slice is **waiting**.
-
 Never dispatch, in any mode, and record the reason instead:
 
-- a **waiting** slice
-- a slice that is **by hand**: its body says `Type: HITL`, `**HITL` or `This is HITL`. A person does it.
-- a slice that already has an open pull request (`gh pr list --search "<number> in:body" --json number,url,body`, where the body closes the issue)
-- a slice that depends, directly or through others, on a waiting or by-hand slice
+- a slice that is `working`, `review`, `to-test` or `done`
+- a slice that is **by hand** (`by_hand`). A person does it.
+- a slice that is **waiting**: without `--no-wait`, `waits_for` is not empty; with `--no-wait`, it names a slice outside the list
+- a slice that depends, directly or through others, on a by-hand slice that is not done, or on a waiting slice
 
 ## Step 3 — Topological sort (Kahn's algorithm)
 
@@ -64,7 +63,7 @@ and stop. Do NOT proceed to Step 4.
 For each slice in topological order that Step 2 does not rule out:
 
 1. Invoke `issue-runner` via `Agent` with:
-   - The slice issue URL (`https://github.com/<owner>/<repo>/issues/<number>`)
+   - The slice's `url`
    - The `prd-slug` derived from the PRD title
    - `--draft`, when you were given it, also when you dispatch a slice once more
 2. Capture the PR URL from the `issue-runner` report.
@@ -73,7 +72,7 @@ For each slice in topological order that Step 2 does not rule out:
 
 ## Step 5 — One slice at a time
 
-Without `--no-wait`, stop after the first slice that has a pull request, also when that pull request was there before you started. Do not wait and do not poll: go to Step 6. The caller starts you again when the pull request is merged, and you read the state from GitHub again.
+Without `--no-wait`, stop after the first slice that has a pull request, also when that pull request was there before you started. Do not wait and do not poll: go to Step 6. The caller starts you again when the pull request is merged, and you read the state again.
 
 With `--no-wait`, go on to the next slice.
 
@@ -85,12 +84,12 @@ Report each slice's outcome:
 
 | Slice | Title | Status | PR URL |
 |-------|-------|--------|--------|
-| #N    | ...   | pull request open / waiting on #n / by hand / skipped / halted | url |
+| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / by hand / skipped / halted | url |
 
 End with one of:
 - `Waiting for merge: <PR URL>` when a slice has an open pull request.
 - `Nothing ready: <what the slices wait for>.` when open slices are left and none can be dispatched.
-- `Loop complete: no open slices left.`
+- `Loop complete: every slice is merged.` Add `To be tested: #<n>, ...` when slices are `to-test`.
 - `Loop halted: <reason>.`
 
 Include all PR URLs for the developer to review.

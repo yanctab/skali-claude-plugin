@@ -1,0 +1,138 @@
+#!/bin/bash
+
+# Test: bin/skali-work on GitHub, with a stand-in for gh, and the login on
+# Gitea that a session gets. The Gitea side needs a real Gitea: just test-gitea.
+
+ROOT="$(pwd)"
+ERRORS=0
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+check_criterion() {
+    if eval "$2"; then
+        echo "PASS: $1"
+    else
+        echo "FAIL: $1"
+        ERRORS=$((ERRORS + 1))
+    fi
+}
+
+# The stand-in writes down its arguments and the body file, and answers from
+# files.
+mkdir -p "$WORK/bin" "$WORK/home/.config/skali-agents"
+cat > "$WORK/bin/gh" << 'FAKE'
+#!/bin/bash
+echo "$*" | sed -E 's# /[^ ]*/tmp[^ ]*# FILE#g' >> "$WORK/calls"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --body-file) cp "$2" "$WORK/body"; shift ;;
+        --add-reviewer) [[ -z "${REFUSE_REVIEWER:-}" ]] || exit 1 ;;
+        --jq) filter="$2"; shift ;;
+        issue | pr) what="$1 $2"; number="$3"; shift ;;
+    esac
+    shift
+done
+case "$what" in
+    "issue create") echo "https://github.com/club/app/issues/20" ;;
+    "pr create") echo "https://github.com/club/app/pull/30" ;;
+    "issue list") cat "$WORK/issues.json" ;;
+    "pr list") cat "$WORK/prs.json" ;;
+    "issue view" | "pr view") jq -r "$filter" "$WORK/view-${number##*/}.json" ;;
+esac
+FAKE
+chmod +x "$WORK/bin/gh"
+
+git init -q "$WORK/repo"
+git -C "$WORK/repo" remote add origin git@github.com:club/app.git
+echo "The text." > "$WORK/text.md"
+
+work() {
+    : > "$WORK/calls"
+    (cd "$WORK/repo" && env -u GITEA_CLI_CONFIG_DIR WORK="$WORK" HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home/.config" \
+        PATH="$WORK/bin:$PATH" REFUSE_REVIEWER="${REFUSE_REVIEWER:-}" "$ROOT/bin/skali-work" "$@" 2> "$WORK/notes")
+}
+maintainer() { echo "$1" > "$WORK/home/.config/skali-agents/maintainer"; }
+
+check_criterion "it finds the repo on GitHub" '[ "$(work where)" = "github club/app" ]'
+
+# features and stories
+maintainer ""
+check_criterion "a feature is an issue with a PRD: title, and says that it is unassigned" \
+    '[ "$(work feature create --title "Borrow a book" --body-file "$WORK/text.md")" = https://github.com/club/app/issues/20 ] &&
+     grep -q "^issue create --title PRD: Borrow a book --body-file" "$WORK/calls" && ! grep -q assignee "$WORK/calls" && grep -q "Left unassigned" "$WORK/notes"'
+maintainer mans
+check_criterion "PRD: is not written twice, and the maintainer is the assignee" \
+    'work feature create --title "PRD: tile hello" --body-file "$WORK/text.md" > /dev/null &&
+     grep -q "^issue create --title PRD: tile hello .*--assignee mans$" "$WORK/calls" && [ ! -s "$WORK/notes" ]'
+work story create --feature 10 --title Search --body-file "$WORK/text.md" --blocked-by 11 --blocked-by https://github.com/club/app/issues/12 > /dev/null
+check_criterion "a story names its PRD and its blockers, where list-prds reads them" \
+    '[ "$(cat "$WORK/body")" = "$(printf "## Parent\n\n#10\n\nThe text.\n\n\n## Blocked by\n\n- Blocked by #11\n- Blocked by #12")" ]'
+work story create --feature 10 --title Search --body-file "$WORK/text.md" > /dev/null
+check_criterion "a story without blockers can start" 'grep -q "^None — can start immediately" "$WORK/body"'
+check_criterion "a missing title is refused" '! work story create --feature 10 --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
+check_criterion "a missing PRD is refused" '! work story create --title x --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
+
+echo '{"title": "PRD: Borrow a book"}' > "$WORK/view-10.json"
+echo '{"title": "Search"}' > "$WORK/view-11.json"
+check_criterion "it tells a PRD from a story" \
+    '[ "$(work kind 10)" = "$(printf "feature\tPRD: Borrow a book")" ] && [ "$(work kind 11)" = "$(printf "story\tSearch")" ]'
+
+# the state of the stories
+body() { printf '## Parent\r\n\r\n#%s\r\n\r\n%s\n\n## Blocked by\n\n%s\n\n## Files\n\n- see #99\n' "$1" "$3" "$2"; }
+jq -n --arg a "$(body 10 None '')" --arg b "$(body '10 (the PRD)' '- Blocked by #11' '')" \
+    --arg c "$(body 10 $'- Blocked by #12\n- Blocked by #50' 'Type: HITL')" --arg d "$(body 100 None 'About #10')" '
+    [{number: 13, title: "C", body: $c, state: "OPEN", url: "u13"}, {number: 11, title: "A", body: $a, state: "CLOSED", url: "u11"},
+     {number: 12, title: "B", body: $b, state: "OPEN", url: "u12"}, {number: 14, title: "D", body: $d, state: "OPEN", url: "u14"}]' > "$WORK/issues.json"
+echo '[{"url": "p1", "body": "Closes #12"}, {"url": "p2", "body": "Closes #130, see #13"}]' > "$WORK/prs.json"
+echo '{"state": "OPEN"}' > "$WORK/view-50.json"
+check_criterion "only the stories of the PRD, with their state and what they wait for" \
+    '[ "$(work feature stories 10 | jq -c "map([.number, .status, .by_hand, .blocked_by, .waits_for, .pr])")" = \
+       "[[11,\"done\",false,[],[],null],[12,\"review\",false,[11],[],\"p1\"],[13,\"open\",true,[12,50],[12,50],null]]" ]'
+check_criterion "it takes few requests: two lists, and one for a blocker elsewhere" '[ "$(wc -l < "$WORK/calls")" -eq 3 ]'
+
+# pull requests
+check_criterion "a pull request closes its story, and the maintainer is asked for a review" \
+    '[ "$(work pr create --title "feat: a" --body-file "$WORK/text.md" --story 11)" = https://github.com/club/app/pull/30 ] &&
+     tail -n 1 "$WORK/body" | grep -qx "Closes #11" && grep -q "^pr edit https://github.com/club/app/pull/30 --add-reviewer mans$" "$WORK/calls"'
+check_criterion "a draft gets no reviewer" \
+    'work pr create --title "feat: a" --body-file "$WORK/text.md" --draft > /dev/null && grep -q "^pr create --draft" "$WORK/calls" && ! grep -q "pr edit" "$WORK/calls"'
+REFUSE_REVIEWER=1
+check_criterion "it stays open without a reviewer when GitHub refuses the maintainer, and says so" \
+    '[ "$(work pr create --title "feat: a" --body-file "$WORK/text.md")" = https://github.com/club/app/pull/30 ] && grep -q "opened by the maintainer" "$WORK/notes"'
+REFUSE_REVIEWER=""
+maintainer ""
+check_criterion "and when no maintainer name is set" \
+    'work pr create --title "feat: a" --body-file "$WORK/text.md" > /dev/null && grep -q "no maintainer name is set" "$WORK/notes"'
+check_criterion "GitHub has no board: starting a story asks nothing" 'work story start 11 && [ ! -s "$WORK/calls" ]'
+
+# the login of a session on Gitea
+mkdir -p "$WORK/home/.config/skali-factory/gt"
+printf 'version: "1"\nhosts:\n    http://gitea.localhost:3000:\n        user: agent\n        users:\n            agent:\n                auth_method: token\n' \
+    > "$WORK/home/.config/skali-factory/gt/hosts.yml"
+printf '#!/bin/bash\n[ "$1 $2 $3" = "auth git-credential get" ] && printf "username=agent\\npassword=gitea-secret\\n"\n' > "$WORK/bin/gt"
+chmod +x "$WORK/bin/gt"
+session() { # <command>: in a session that started in the repo
+    : > "$WORK/env"
+    (cd "$WORK/repo" && env -i HOME="$WORK/home" PATH="$WORK/bin:$PATH" WORK="$WORK" GIT_CONFIG_NOSYSTEM=1 bash -c '
+        CLAUDE_ENV_FILE="$WORK/env" bash "$1/hooks/agents-account.sh" < /dev/null > "$WORK/said"
+        source "$WORK/env"; eval "$2"' _ "$ROOT" "$1")
+}
+fill='printf "protocol=http\nhost=gitea.localhost:3000\n\n" | git credential fill'
+check_criterion "a session's git logs in to Gitea with gt" 'session "$fill" | grep -qx password=gitea-secret'
+check_criterion "and gt uses the agents' login" '[ "$(session "echo \$GITEA_CLI_CONFIG_DIR")" = "$WORK/home/.config/skali-factory/gt" ]'
+check_criterion "a repo on GitHub hears nothing of Gitea" '! grep -q Gitea "$WORK/said"'
+git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
+session true
+check_criterion "a repo on Gitea is told to use skali-work" 'grep -q "works as .agent.\. Use skali-work" "$WORK/said"'
+printf 'github.com:\n    oauth_token: github-secret\n    user: bot\n' > "$WORK/home/.config/skali-agents/hosts" &&
+    mkdir -p "$WORK/home/.config/skali-agents/gh" && mv "$WORK/home/.config/skali-agents/hosts" "$WORK/home/.config/skali-agents/gh/hosts.yml"
+check_criterion "both logins work side by side" \
+    'session "$fill" | grep -qx password=gitea-secret && [ "$(session "git config --get-all credential.https://github.com.helper | tail -n 1")" = "!gh auth git-credential" ]'
+
+echo ""
+if [ $ERRORS -eq 0 ]; then
+    echo "All skali-work tests passed."
+else
+    echo "$ERRORS test(s) failed."
+    exit 1
+fi

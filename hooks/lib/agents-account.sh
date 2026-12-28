@@ -77,6 +77,34 @@ _agents_api_user() {
     "${limit[@]+"${limit[@]}"}" gh api user --jq '"\(.id) \(.login)"' 2> /dev/null
 }
 
+# Gitea, where skali-factory runs one: `just dev` there logs gt in as the
+# agents' account. Sets GITEA_ENV, the shell lines that make gt and git use
+# that login, and GITEA_MESSAGE. Both stay empty without a login. Call it
+# after account_check: git's settings are numbered, and these come after.
+gitea_check() {
+    local dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/skali-factory/gt" host origin user
+    local i="${GIT_CONFIG_COUNT:-0}"
+    GITEA_ENV="" GITEA_MESSAGE=""
+    [[ -r "$dir/hosts.yml" ]] || return 0
+    [[ "$i" =~ ^[0-9]+$ ]] || i=0
+    origin="$(git remote get-url origin 2> /dev/null)" || origin=""
+
+    GITEA_ENV="$(printf 'export GITEA_CLI_CONFIG_DIR=%q' "$dir")"
+    while read -r host; do
+        # the empty value drops the helpers of the machine
+        GITEA_ENV+=$'\n'"$(printf 'export GIT_CONFIG_KEY_%d=%q GIT_CONFIG_VALUE_%d=%q' \
+            "$i" "credential.$host.helper" "$i" "")"
+        GITEA_ENV+=$'\n'"$(printf 'export GIT_CONFIG_KEY_%d=%q GIT_CONFIG_VALUE_%d=%q' \
+            "$((i + 1))" "credential.$host.helper" "$((i + 1))" '!gt auth git-credential')"
+        i=$((i + 2))
+        if [[ "$origin" == "$host"/* ]]; then
+            user="$(sed -nE 's/^[[:space:]]+user:[[:space:]]*([A-Za-z0-9._-]+).*/\1/p' "$dir/hosts.yml" | head -n 1)"
+            GITEA_MESSAGE="This repo is on Gitea ($host), where the session works as '$user'. Use skali-work for features, stories and pull requests, not gh."
+        fi
+    done < <(sed -nE 's#^[[:space:]]+"?(https?://[^"[:space:]]+[^":[:space:]])"?:[[:space:]]*$#\1#p' "$dir/hosts.yml")
+    GITEA_ENV+=$'\n'"$(printf 'export GIT_CONFIG_COUNT=%d' "$i")"
+}
+
 # Looks at which account a session is on, and switches the calling shell to
 # the agents' login when one is stored. Sets:
 #   ACCOUNT_ENV      shell lines that switch a session, empty without a login

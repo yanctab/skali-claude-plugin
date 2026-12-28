@@ -86,17 +86,8 @@ fails.
 
 ### Step 2.4 — File the issue
 
-The issue is assigned to the maintainer, never to whoever is logged in.
-First run `skali-maintainer`: it prints the maintainer's GitHub name.
-
-- It prints a name: add `--assignee <name>`, with that name, to the command
-  below.
-- It prints nothing: file the issue without `--assignee`, and say that it is
-  left unassigned because no maintainer name is set (see "The agents'
-  account" in the plugin's README).
-
 ```
-gh issue create --title "PRD: tile <id>" --body-file <absolute-path-to-file>
+skali-work feature create --title "PRD: tile <id>" --body-file <absolute-path-to-file>
 ```
 
 ### Step 2.5 — Report result

@@ -1,6 +1,6 @@
 ---
 name: new-prd
-description: Capture a feature as a PRD and file it as a GitHub issue. Synthesises from the current conversation and the codebase — does not interview.
+description: Capture a feature as a PRD and file it as a feature. Synthesises from the current conversation and the codebase — does not interview.
 model: opus
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, Write, Agent, Bash
@@ -8,7 +8,8 @@ allowed-tools: Read, Glob, Grep, Write, Agent, Bash
 
 # New PRD
 
-Capture a feature idea as a PRD and file it as a GitHub issue.
+Capture a feature idea as a PRD and file it, as an issue on GitHub or in
+the project's plan on Gitea.
 Synthesise from the current conversation and the codebase — do NOT
 interview the developer. No code changes.
 
@@ -49,28 +50,21 @@ If found, extract the title text (the part after `# `).
 
 If not found, report "Error: no H1 heading found in file" and halt without filing.
 
-### Step 2.4 — File the issue
-
-The issue is assigned to the maintainer, never to whoever is logged in.
-First run `skali-maintainer`: it prints the maintainer's GitHub name.
-
-- It prints a name: add `--assignee <name>`, with that name, to the command
-  below.
-- It prints nothing: file the issue without `--assignee`, and say that it is
-  left unassigned because no maintainer name is set (see "The agents'
-  account" in the plugin's README).
+### Step 2.4 — File the feature
 
 Execute the command:
 ```
-gh issue create --title "PRD: <extracted-title>" --body-file <absolute-path-to-file>
+skali-work feature create --title "<extracted-title>" --body-file <absolute-path-to-file>
 ```
 
-Use the absolute path to the file. Capture the command output.
+Use the absolute path to the file. Capture the command output. The program
+files it where the repo keeps its features: an issue on GitHub, a milestone
+of the project's plan on Gitea.
 
 ### Step 2.5 — Report result
 
-Extract the issue URL from the command output (a line like `https://github.com/...`). Print only this URL, followed by the note when the issue was left
-unassigned.
+The command prints the URL of the feature. Print only this URL, followed by
+the note when the program says that it was left unassigned.
 
 ## Synthesis-mode (when no argument or argument is not a `.md` file)
 
@@ -100,10 +94,10 @@ Call the `prd-researcher` agent again with:
 - The module sketch
 - The developer's answers to the two questions
 
-The agent writes the full PRD and files the GitHub issue, returning
-the issue URL.
+The agent writes the full PRD and files it, returning
+its URL.
 
 ### Step 3.5 — Report result
 
-Print the returned issue URL, and pass on a note that the issue was left
+Print the returned URL, and pass on a note that the feature was left
 unassigned.

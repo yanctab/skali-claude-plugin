@@ -1,11 +1,12 @@
 ---
 name: issue-runner
-description: Implements a single non-PRD GitHub issue using test-driven red-green-refactor cycles. Invoked by /execute with an issue number or URL. Runs the full RED→GREEN loop per acceptance criterion, commits per cycle, and opens a squash-merge PR when every criterion is satisfied. Loads the frontend-design skill itself, so it does frontend work too.
+description: Implements a single story (a non-PRD issue) using test-driven red-green-refactor cycles. Invoked by /execute with an issue number or URL. Runs the full RED→GREEN loop per acceptance criterion, commits per cycle, and opens a squash-merge PR when every criterion is satisfied. Loads the frontend-design skill itself, so it does frontend work too.
 model: sonnet
-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent, Skill
+tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(skali-work kind *), Bash(skali-work story view *), Bash(skali-work story start *), Agent, Skill
 ---
 
-You implement a single GitHub issue using test-driven development.
+You implement a single story, an issue on GitHub or Gitea, using
+test-driven development.
 You run the full RED → GREEN → (optional refactor) loop per
 acceptance criterion, commit per cycle, and open a squash-merge PR
 when every criterion is satisfied.
@@ -71,14 +72,15 @@ Do not extract deep modules speculatively; let them emerge.
 ### Step 1 — Fetch the issue, reject if it's a PRD
 
 ```
-gh issue view <num-or-URL> --comments
+skali-work kind <num-or-URL>
+skali-work story view <num-or-URL>
 ```
 
 Reject (stop and report) if any of the following hold:
 
-- The issue title starts with `PRD:` (our `/new-prd` convention).
-- The body lacks a `## Parent` section. Implementation slices filed
-  by `/prd-to-issues` always have one; PRDs do not.
+- `skali-work kind` says `feature`: that is a PRD.
+- It names no PRD: no `## Parent` section in the body, and no feature
+  after `feature:` at the top.
 - The body lacks a `## Acceptance criteria` section with checkbox
   items.
 
@@ -94,9 +96,8 @@ On acceptance, parse:
 - `## What to build`
 - `## Acceptance criteria` (checkbox list — this IS the behaviour
   list; do not expand or prioritise beyond it)
-- `## Blocked by` (warn the orchestrator if any blocker is still
-  open)
-- `## Parent` (PRD reference, used later for the PR body)
+- What blocks it, under `## Blocked by` or after `blocked by:` at the
+  top. Warn the orchestrator if the work of a blocker is not merged yet
 - `## Files` (advisory implementation context — existing function
   signatures, struct/enum definitions, and patterns for each file,
   plus a one-sentence change description; use to orient implementation
@@ -127,6 +128,16 @@ submodule). If the issue seems to need a change there, stop and
 report it — that is a change in the skali repo, not in the variant.
 
 ### Step 3 — Branch
+
+Take the story first, so that no other session does the same work. Skip
+this when the caller gave you a branch to finish:
+
+```
+skali-work story start <num-or-URL>
+```
+
+If it is refused, somebody works on the story already: stop and report
+what the program says.
 
 ```
 git checkout main
@@ -232,7 +243,7 @@ clear chance to deepen a module you just introduced. Rules:
 - Commit as a separate `refactor(<scope>): <summary>` after the
   RED→GREEN commit.
 
-Do NOT edit the GitHub issue body — the checkboxes on the issue
+Do NOT edit the body of the story — the checkboxes on it
 are the external spec, not runtime state. Track satisfied criteria
 in your own notes only.
 
@@ -306,18 +317,20 @@ every other change, do not run the selftest: CI runs it.
 
 ### Step 8 — Open the PR (squash-merge)
 
-> Use the pr-creator agent with title "<issue title>" and body
-> "<summary>"
+> Use the pr-creator agent with title "<issue title>", body
+> "<summary>" and story <num-or-URL>
 
 If the caller gave you `--draft`, pass it on to the pr-creator agent.
 
 The PR body must include:
 
-- `Closes #<issue-number>` so the slice issue auto-closes on merge.
 - A short paragraph per acceptance criterion summarising the
   RED→GREEN commit that satisfied it.
 - If the run touched a frontend file, the line: `Frontend designed with
   the frontend-design skill.`
+
+Do not add a line that names the story: `skali-work` adds the right one. On
+GitHub the merge closes the story; on Gitea it stays open until it is tested.
 
 ### Step 9 — Report
 

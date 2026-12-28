@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # agents-account.sh
-# Makes the session use the agents' GitHub account for gh and git, by adding
+# Makes the session use the agents' accounts, on GitHub for gh and git and on
+# Gitea for gt and git, by adding
 # to CLAUDE_ENV_FILE, which every Bash command of the session reads first.
 # Says which account the session is on, and what is left to set up.
 # Never stops a session from starting: it always exits 0.
@@ -25,6 +26,13 @@ if [[ -n "$ACCOUNT_ENV" ]]; then
         ACCOUNT_MESSAGE="This session could not be switched to the agents' GitHub account (no CLAUDE_ENV_FILE): gh and git use your own login."
     fi
 fi
+
+gitea_check
+if [[ -n "$GITEA_ENV" && -n "${CLAUDE_ENV_FILE:-}" ]]; then
+    printf '%s\n' "$GITEA_ENV" >> "$CLAUDE_ENV_FILE" ||
+        GITEA_MESSAGE="This session could not be logged in to Gitea: CLAUDE_ENV_FILE cannot be written."
+fi
+[[ -z "$GITEA_MESSAGE" ]] || ACCOUNT_MESSAGE+=" $GITEA_MESSAGE"
 
 # A warning is for the developer as well as for Claude
 if [[ $ACCOUNT_STATUS -eq 0 ]]; then
