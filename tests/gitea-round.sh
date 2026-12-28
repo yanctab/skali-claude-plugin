@@ -58,6 +58,15 @@ expect "a feature has an address in the plan" "$base/club/plan/milestone/1" "$fe
 expect "it is a feature, by its address and by F1" "feature	Borrow a book|feature	Borrow a book" \
     "$(work kind "$feature")|$(work kind F1)"
 expect "its text is kept" "$(cat "$text")" "$(work feature view F1 | sed '1,/^--$/d')"
+expect "in a file of the plan" "$(cat "$text")" \
+    "$(agent_api GET /repos/club/plan/contents/features/F1.md | jq -r '.content | @base64d')"
+expect "that the feature links to" "The PRD: [features/F1.md]($base/club/plan/src/branch/main/features/F1.md)" \
+    "$(agent_api GET /repos/club/plan/milestones/1 | jq -r .description)"
+sha=$(agent_api GET /repos/club/plan/contents/features/F1.md | jq -r .sha)
+agent_api PUT /repos/club/plan/contents/features/F1.md \
+    "$(jq -n --arg sha "$sha" '{sha: $sha, message: "docs(plan): change F1", branch: "main", content: ("Changed\n" | @base64)}')" > /dev/null
+expect "a change of the file is what is read, and it has a history" "Changed 2" \
+    "$(work feature view F1 | tail -n 1) $(agent_api GET '/repos/club/plan/commits?path=features/F1.md' | jq length)"
 
 printf '## What to build\n\nOne.\n\n## Acceptance criteria\n\n- [ ] It works\n' > "$text"
 one=$(work story create --feature "$feature" --title "Search" --body-file "$text")
@@ -208,6 +217,9 @@ for n in 1 2 3; do
 done
 expect "long stories can be listed" 3 "$(stories 'map(select(.title | startswith("Long"))) | length')"
 work feature create --title "A | pipe" --body-file "$text" > /dev/null
+# as it was before the texts were files
+agent_api PATCH /repos/club/plan/milestones/2 '{"description":"In the milestone"}' > /dev/null
+expect "a feature with its text in the milestone can be read" "In the milestone" "$(work feature view F2 | tail -n 1)"
 list=$(work feature list)
 expect "the list counts the features" "2 open PRD(s) in club" "$(head -n 1 <<< "$list")"
 listed() { # <part of a row>

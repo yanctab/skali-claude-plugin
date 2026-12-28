@@ -197,7 +197,7 @@ The skills that plan and build call one program for both, `skali-work`:
 
 | | GitHub | Gitea |
 |---|---|---|
-| PRD | an issue titled `PRD: ...` | a feature: a milestone in the project's repo `plan` |
+| PRD | an issue titled `PRD: ...` | a feature: a milestone in the project's repo `plan`, with its text in the file `features/F3.md` there |
 | slice | an issue that names its PRD | a story: an issue in `plan`, on the board |
 | what comes first | a line in the issue | a real dependency |
 | pull request | closes its slice when merged | leaves the story open, in "To test" |

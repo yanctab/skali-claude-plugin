@@ -34,6 +34,8 @@
 # is an issue that names it under "## Parent". A <ref> is a number or a URL.
 # On Gitea, both are in the repo "plan" of the same organisation: a feature
 # is a milestone (<ref>: its URL or F3) and a story an issue (its URL or 12).
+# The text of a feature is the file features/F3.md there, which has a history;
+# the milestone links to it.
 #
 # "feature stories" prints a list of
 #   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here}
@@ -272,6 +274,35 @@ post() { # <method> <path> <json>
 }
 pages() { # <path>: every page of a list, as one list
     gt api "$1" --paginate --slurp | jq 'add // []'
+}
+
+gitea_feature_create() {
+    local number file address
+    address="$(gt api "repos/$plan" --jq .html_url)"
+    # with its text at first, so that nothing is lost when a later step fails
+    number="$(post POST "repos/$plan/milestones" "$(jq -n --arg title "${title#PRD: }" --rawfile body "$body_file" \
+        '{title: $title, description: $body}')" | jq .id)"
+    file="features/F$number.md"
+    post POST "repos/$plan/contents/$file" "$(jq -n --arg message "docs(plan): add F$number, ${title#PRD: }" \
+        --rawfile body "$body_file" '{message: $message, content: ($body | @base64), branch: "main"}')" > /dev/null
+    post PATCH "repos/$plan/milestones/$number" "$(jq -n --arg file "$file" --arg address "$address/src/branch/main/$file" \
+        '{description: "The PRD: [\($file)](\($address))"}')" > /dev/null
+    echo "$address/milestone/$number"
+}
+
+gitea_feature_view() { # <ref>
+    local number feature file text
+    number="$(milestone_number "$1")"
+    feature="$(gt api "repos/$plan/milestones/$number")"
+    file="features/F$number.md"
+    # one without the link has its text in the milestone
+    if [[ "$(jq -r .description <<< "$feature")" == *"[$file]("* ]]; then
+        text="$(gt api "repos/$plan/contents/$file" --jq '.content | @base64d')" || fail "the text of F$number, $file, could not be read"
+    else
+        text="$(jq -r .description <<< "$feature")"
+    fi
+    jq -r '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--"' <<< "$feature"
+    printf '%s\n' "$text"
 }
 
 # Sets board, and columns: {"todo": 1, ...}
@@ -655,14 +686,11 @@ case "$service $command" in
         ;;
     "gitea feature create")
         read_options "$@"
-        number="$(post POST "repos/$plan/milestones" "$(jq -n --arg title "${title#PRD: }" --rawfile body "$body_file" \
-            '{title: $title, description: $body}')" | jq .id)"
-        gt api "repos/$plan" --jq ".html_url + \"/milestone/$number\""
+        gitea_feature_create
         ;;
     "github feature view" | "github story view") gh issue view "$1" --comments ;;
     "gitea feature view")
-        gt api "repos/$plan/milestones/$(milestone_number "$1")" \
-            --jq '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--\n\(.description)"'
+        gitea_feature_view "$1"
         ;;
     "github feature list") "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/list-prds.sh" ;;
     "gitea feature list") gitea_feature_list ;;
