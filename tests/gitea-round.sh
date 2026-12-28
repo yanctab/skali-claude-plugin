@@ -28,6 +28,7 @@ git config --global "credential.$base.helper" '!gt auth git-credential'
 git clone --quiet "$base/club/app.git" "$XDG_CONFIG_HOME/app"
 cd "$XDG_CONFIG_HOME/app"
 echo '{"service": "gitea"}' > .skali.json
+echo .skali.json >> .git/info/exclude
 
 work() {
     "$plugin/bin/skali-work" "$@"
@@ -109,6 +110,95 @@ git push --quiet -u origin feat/draft 2> /dev/null
 draft=$(work pr create --title "feat: draft" --body-file "$text" --draft)
 expect "a draft has no reviewer" "true 0" \
     "$(agent_api GET "/repos/club/app/pulls/${draft##*/}" | jq -r '"\(.draft) \(.requested_reviewers // [] | length)"')"
+
+# --- a draft becomes ready ---
+view() { # <pull request> <jq filter>
+    work pr view "$1" | jq -r "$2"
+}
+branch() { # <name> <justfile>: a new branch from main, pushed
+    git fetch --quiet origin
+    git checkout --quiet -b "$1" origin/main
+    printf '%s\n' "$2" > justfile
+    git add justfile
+    git commit --quiet -m "feat: $1"
+    git push --quiet -u origin "$1" 2> /dev/null
+}
+push() {
+    git add --all
+    git commit --quiet -m "test: change"
+    git push --quiet origin feat/draft 2> /dev/null
+}
+recipes=$'lint:\n    @true\ntest:\n    @echo "the tests ran" && test ! -e fault && test -e search.md'
+expect "the pull requests of the project are listed" "$draft	draft	WIP: feat: draft" "$(work pr list)"
+expect "a draft without a check" "true none unknown" "$(view "$draft" '"\(.draft) \(.checks) \(.conflicts)"')"
+expect "it cannot be marked ready" "refused true" "$(result work pr ready "$draft") $(view "$draft" .draft)"
+
+echo "$recipes" > justfile
+touch fault
+push
+expect "a check that fails says what failed" "the tests ran" \
+    "$(work pr check "$draft" 2>&1 | grep -x 'the tests ran')"
+expect "it is seen on the commit" "failed refused" "$(view "$draft" .checks) $(result work pr ready "$draft")"
+git rm --quiet fault
+push
+expect "a new commit has no check" none "$(view "$draft" .checks)"
+expect "the check passes, together with what was merged before" "done" "$(result work pr check "$draft")"
+expect "it is seen, and there is no conflict" "passed no" "$(view "$draft" '"\(.checks) \(.conflicts)"')"
+expect "the check leaves no worktree" 1 "$(git worktree list | wc -l)"
+expect "the change can be read" "+++ b/justfile" "$(work pr diff "$draft" | grep -F '+++ b/justfile')"
+expect "another repo's pull request cannot be checked here" refused \
+    "$(result work pr check "$base/club/plan/pulls/1")"
+
+work pr ready "$draft"
+expect "with a good check it becomes ready, and the owner is asked" "false owner" \
+    "$(agent_api GET "/repos/club/app/pulls/${draft##*/}" |
+        jq -r '"\(.draft) \(.requested_reviewers | map(.login) | join(","))"')"
+work pr draft "$draft"
+expect "it can be made a draft again" true "$(view "$draft" .draft)"
+work pr ready "$draft"
+
+branch feat/late "$recipes"
+late=$(work pr create --title "feat: late" --body-file "$text" --draft)
+work pr check "$late" > /dev/null
+branch feat/other "test: other"
+other=$(work pr create --title "feat: other" --body-file "$text" --draft)
+for _ in $(seq 20); do
+    [[ "$(agent_api GET "/repos/club/app/pulls/${draft##*/}" | jq .mergeable)" == true ]] && break
+    sleep 0.5
+done
+agent_api POST "/repos/club/app/pulls/${draft##*/}/merge" '{"Do":"squash"}' > /dev/null
+expect "it is merged" MERGED "$(work pr state "$draft")"
+expect "a check from before the last merge is outdated" "outdated refused" \
+    "$(view "$late" .checks) $(result work pr ready "$late")"
+expect "the check finds a conflict with main" "refused failed yes" \
+    "$(result work pr check "$other") $(view "$other" '"\(.checks) \(.conflicts)"')"
+
+# --- the tester ---
+work story move 1 to-test
+echo "Steps: search for nothing. It stops." > "$text"
+expect "a story that is not to be tested cannot pass" refused "$(result work story pass 2)"
+expect "a fault needs its report" refused "$(result work story fail 1)"
+work story fail 1 --body-file "$text"
+expect "a story that failed is in Todo again, with the report" "Todo open Steps: search for nothing. It stops." \
+    "$(place 1) $(stories '.[0].status' | tr -d '"') $(work story view 1 | tail -n 2)"
+expect "it can be started again" "done" "$(result work story start 1)"
+work story move 1 to-test
+work story move 2 to-test
+expect "a story does not pass before the one it builds on" refused "$(result work story pass 2)"
+echo "Tested." > "$text"
+work story pass 1 --body-file "$text"
+expect "a story that passed is done and closed" "Done done" "$(place 1) $(stories '.[0].status' | tr -d '"')"
+expect "and then the next one can pass" "done" "$(result work story pass 2)"
+
+work feature create --title "A | pipe" --body-file "$text" > /dev/null
+list=$(work feature list)
+expect "the list counts the features" "2 open PRD(s) in club" "$(head -n 1 <<< "$list")"
+listed() { # <part of a row>
+    grep -qF -- "$1" <<< "$list" && echo "listed"
+}
+expect "with their stories" listed "$(listed '| Borrow a book | 2 of 3 | 1 todo |')"
+expect "a feature without stories" listed "$(listed '| A \| pipe | no slices | none |')"
+expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
 [[ $errors -eq 0 ]] || exit 1
 echo "The round on Gitea passed."

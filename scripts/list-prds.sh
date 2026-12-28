@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lists the open PRDs in every repo of the GitHub organisation (or user)
-# that owns the current repo, and the status of their open slices, as two
-# markdown tables.
+# that owns the current repo, and how many of their slices are open, as a
+# markdown table. The slices themselves are not listed.
 #
 # A PRD is an issue whose title starts with "PRD:". A slice is an issue
 # whose "## Parent" section starts with the PRD's number.
@@ -22,7 +22,7 @@ search() {
                 number title url updatedAt body
                 repository { nameWithOwner }
                 closedByPullRequestsReferences(first: 5, includeClosedPrs: false) {
-                  nodes { number state isDraft }
+                  nodes { state }
                 }
               }
             }
@@ -68,8 +68,8 @@ jq -nr --arg owner "$owner" --slurpfile open "$tmp/open.json" --slurpfile closed
     | ($closed[0] | with_parent) as $closed
     | (reduce $open[] as $i ({}; .[$i | key] = true)) as $is_open
 
-    # Sets .state (ready, waiting or PR open) and .status, its description.
-    | def with_status:
+    # Sets .state: ready, waiting or PR open.
+    | def with_state:
         .repository.nameWithOwner as $repo
         | [.closedByPullRequestsReferences.nodes[] | select(.state == "OPEN")] as $prs
         | section("Blocked by") as $blocked
@@ -77,21 +77,15 @@ jq -nr --arg owner "$owner" --slurpfile open "$tmp/open.json" --slurpfile closed
         # itself mention other issues.
         | [$blocked | split("\n")[] | gsub("\\(.*\\)"; "") | scan("#([0-9]+)")[0]
            | select($is_open["\($repo)#\(.)"])] as $waiting
-        | (if (.body // "") | test("Type:\\**\\s*HITL|\\*\\*HITL|This is HITL") then " (by hand)" else "" end) as $hand
-        | if ($prs | length) > 0 then
-            .state = "PR open"
-            | .status = ($prs | map((if .isDraft then "draft PR" else "PR" end) + " #\(.number)") | join(", ")) + " open"
-          elif ($waiting | length) > 0 then
-            .state = "waiting" | .status = "waiting on " + ($waiting | map("#" + .) | join(", "))
-          elif $blocked != "" and ($blocked | test("^\\W*none"; "i") | not) and ($blocked | test("#[0-9]") | not) then
-            .state = "waiting" | .status = "waiting, see the issue"
-          else .state = "ready" | .status = "ready" end
-        | .status += $hand;
+        | .state = (if ($prs | length) > 0 then "PR open"
+            elif ($waiting | length) > 0 then "waiting"
+            elif $blocked != "" and ($blocked | test("^\\W*none"; "i") | not) and ($blocked | test("#[0-9]") | not) then "waiting"
+            else "ready" end);
 
     [$open[] | select(.title | startswith("PRD:"))]
     | sort_by(.updatedAt) | reverse
     | map(key as $k | . + {
-        open: ([$open[] | select(.parent == $k) | with_status] | sort_by(.number)),
+        open: ([$open[] | select(.parent == $k) | with_state]),
         done: ([$closed[] | select(.parent == $k)] | length)
       })
     | "\(length) open PRD(s) in \($owner)", "",
@@ -106,11 +100,5 @@ jq -nr --arg owner "$owner" --slurpfile open "$tmp/open.json" --slurpfile closed
                  | ([$slices[] | select(.state == $s)] | length)
                  | select(. > 0) | "\(.) \($s)"] | join(", ")
               end)
-         + " | \(.updatedAt[:10]) |"),
-      (if any(.[]; (.open | length) > 0) then
-        "", "Open slices", "",
-        "| PRD | Slice | Title | Status |", "|---|---|---|---|",
-        (.[] | .number as $prd | .open[]
-         | "| #\($prd) | \(link) | \(.title | cell) | \(.status) |")
-       else empty end)
+         + " | \(.updatedAt[:10]) |")
 '

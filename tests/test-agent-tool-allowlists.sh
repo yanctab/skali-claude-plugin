@@ -40,10 +40,10 @@ check_criterion 'agents/test-runner.md declares tools: Bash(just test), Bash(jus
 check_criterion 'agents/lint-checker.md declares tools: Bash(just lint), skali-wait-for-run' \
     "get_frontmatter agents/lint-checker.md | grep -q '^tools: Bash(just lint), Bash(skali-wait-for-run \*)$'"
 
-# ── ci-monitor: gh * and sleep * both exercised ───────────────────────────────
+# ── ci-monitor: gh only; it waits with gh --watch, not with a loop of its own ──
 
-check_criterion 'agents/ci-monitor.md declares tools: Bash(gh *), Bash(sleep *)' \
-    "get_frontmatter agents/ci-monitor.md | grep -q '^tools: Bash(gh \*), Bash(sleep \*)$'"
+check_criterion 'agents/ci-monitor.md declares tools: Bash(gh *)' \
+    "get_frontmatter agents/ci-monitor.md | grep -q '^tools: Bash(gh \*)$'"
 
 # ── issue-runner: reads and starts a story; just and pr delegated; Skill loads frontend-design
 

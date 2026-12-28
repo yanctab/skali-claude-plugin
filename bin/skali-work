@@ -5,13 +5,22 @@
 #   skali-work where
 #   skali-work kind <ref>                      "feature" or "story", a tab, the title
 #   skali-work feature create --title <t> --body-file <f>
+#   skali-work feature list                    the open features and how far they are, as a table
 #   skali-work feature view <ref>
 #   skali-work feature stories <ref>           JSON, see below
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]...
 #   skali-work story view <ref>
 #   skali-work story start <ref>               refused when somebody works on it
 #   skali-work story move <ref> todo|in-progress|to-test|done
+#   skali-work story pass <ref> [--body-file <f>]   tested and good: closes it
+#   skali-work story fail <ref> --body-file <f>     back to "Todo", with what went wrong
 #   skali-work pr create --title <t> --body-file <f> [--story <ref>] [--draft]
+#   skali-work pr list                         the open ones: URL, "draft" or "ready", title
+#   skali-work pr view <url>                   JSON, see below
+#   skali-work pr diff <url>
+#   skali-work pr check <url>                  lint and test it together with the latest main
+#   skali-work pr ready <url>                  no longer a draft, and asks for a review
+#   skali-work pr draft <url>                  a draft again
 #   skali-work pr state <url>                  OPEN, MERGED or CLOSED
 #   skali-work pr merged <url>                 moves its story to "To test"
 #
@@ -33,6 +42,16 @@
 #   blocked_by  the numbers of the stories that come first
 #   waits_for   those of them whose work is not merged yet
 #   pr          the URL of the open pull request, or null
+#
+# "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
+#   checks      passed, failed, running, none, or outdated: main has changed since
+#   conflicts   yes, no or unknown
+# "pr ready" is refused unless the checks passed and there are no conflicts.
+# On GitHub the checks are its CI. On Gitea they are "pr check", which writes
+# its result on the commit; it runs in a clone of the pull request's repo.
+#
+# Only Gitea has a board: "story pass" and "story fail" are refused on GitHub,
+# where a slice closes with its merge.
 #
 # It is in bin/, which Claude Code puts on the PATH.
 set -euo pipefail
@@ -199,7 +218,7 @@ github_stories() {
 }
 
 github_pr_create() {
-    local text url maintainer
+    local text url
     text="$(mktemp)"
     # shellcheck disable=SC2064
     trap "rm -f '$text'" EXIT
@@ -211,12 +230,27 @@ github_pr_create() {
     fi
     url="$(gh pr create --title "$title" --body-file "$text")"
     echo "$url"
+    github_ask_review "$url"
+}
+
+github_ask_review() { # <url>
+    local maintainer
     maintainer="$("${BASH_SOURCE[0]%/*}/skali-maintainer")" || maintainer=""
     if [[ -z "$maintainer" ]]; then
         echo "No reviewer: no maintainer name is set." >&2
-    elif ! gh pr edit "$url" --add-reviewer "$maintainer" > /dev/null 2>&1; then
+    elif ! gh pr edit "$1" --add-reviewer "$maintainer" > /dev/null 2>&1; then
         echo "No reviewer: GitHub refused $maintainer, as it does when the pull request was opened by the maintainer's own account." >&2
     fi
+}
+
+github_pr_view() { # <url>
+    gh pr view "$1" --json url,title,author,state,isDraft,headRefOid,mergeable,statusCheckRollup,body --jq '
+        [.statusCheckRollup[]? | if .status and .status != "COMPLETED" then "running"
+            else (.conclusion // .state) | if IN("SUCCESS", "NEUTRAL", "SKIPPED") then "passed"
+                elif IN("PENDING", "EXPECTED") then "running" else "failed" end end] as $checks
+        | {url, title, author: .author.login, state, draft: .isDraft, commit: .headRefOid,
+           checks: (if $checks == [] then "none" else [("failed", "running", "passed") | select(IN($checks[]))][0] end),
+           conflicts: ({MERGEABLE: "no", CONFLICTING: "yes"}[.mergeable] // "unknown"), body}'
 }
 
 # --- Gitea -------------------------------------------------------------------
@@ -348,7 +382,7 @@ gitea_story_start() {
 }
 
 gitea_pr_create() {
-    local text number url body_flags=() reviewers me
+    local text number url body_flags=()
     text="$(mktemp)"
     # shellcheck disable=SC2064
     trap "rm -f '$text'" EXIT
@@ -364,7 +398,11 @@ gitea_pr_create() {
     [[ -n "$url" ]] || fail "Gitea gave no address for the pull request"
     echo "$url"
     $draft && return
-    # whoever owns the project reviews
+    gitea_ask_review "$url"
+}
+
+gitea_ask_review() { # <url>: whoever owns the project reviews
+    local reviewers me url="$1"
     me="$(gt api user --jq .login)"
     reviewers="$(gt api "orgs/${repo%%/*}/teams?limit=50" --jq '.[] | select(.name == "Owners") | .id')" || reviewers=""
     [[ -z "$reviewers" ]] || reviewers="$(gt api "teams/$reviewers/members" --slurp --paginate |
@@ -379,6 +417,80 @@ gitea_pull() { # <url>: the pull request as JSON
     local re='^https?://[^/]+/([^/]+/[^/]+)/pulls/([0-9]+)$'
     [[ "$1" =~ $re ]] || fail "not a pull request: $1" 2
     gt api "repos/${BASH_REMATCH[1]}/pulls/${BASH_REMATCH[2]}"
+}
+
+# The name of the check that "pr check" writes on a commit. Its description
+# ends with the commit of main that it was tested with.
+check_name="just lint and test"
+gitea_pr_view() { # <url>
+    local pull repo_of statuses main
+    pull="$(gitea_pull "$1")"
+    repo_of="$(jq -r .base.repo.full_name <<< "$pull")"
+    statuses="$(pages "repos/$repo_of/statuses/$(jq -r .head.sha <<< "$pull")")"
+    main="$(gt api "repos/$repo_of/branches/main" --jq .commit.id)"
+    jq --argjson statuses "$statuses" --arg main "$main" --arg name "$check_name" '
+        ($statuses | map(select(.context == $name)) | max_by(.id)) as $check
+        | (if $check == null then "none" elif $check.status == "pending" then "running"
+            elif $check.status != "success" then "failed"
+            elif ($check.description | endswith($main)) then "passed" else "outdated" end) as $checks
+        | {url: .html_url, title, author: .user.login,
+           state: (if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end),
+           draft, commit: .head.sha, checks: $checks,
+           # Gitea calls each draft not mergeable, so only the check can tell
+           conflicts: (if $checks == "passed" then "no"
+               elif $checks == "failed" and ($check.description | startswith("conflicts")) then "yes" else "unknown" end),
+           body}' <<< "$pull"
+}
+
+write_check() { # <state> <words>
+    post POST "repos/$repo/statuses/$check_commit" "$(jq -n --arg state "$1" --arg name "$check_name" \
+        --arg text "$2 with main $check_main" '{state: $state, context: $name, description: $text}')" > /dev/null
+}
+end_check() { # also when it is stopped half-way
+    [[ -z "$check_running" ]] || write_check error stopped || true
+    git worktree remove --force "$check_folder/repo" 2> /dev/null || true
+    rm -rf "$check_folder"
+}
+gitea_pr_check() { # <url>
+    local pull step log
+    pull="$(gitea_pull "$1")"
+    [[ "$(jq -r .base.repo.full_name <<< "$pull")" == "$repo" ]] ||
+        fail "this folder is a clone of $repo; run the check in a clone of the pull request's repo" 2
+    [[ "$(jq -r .state <<< "$pull")" == open ]] || fail "$1 is not open"
+    # one at a time: tests can share ports and databases
+    exec 9> "$(git rev-parse --git-common-dir)/skali-check.lock"
+    flock 9
+    git fetch --quiet origin main
+    check_main="$(git rev-parse FETCH_HEAD)"
+    git fetch --quiet origin "refs/pull/${1##*/}/head"
+    check_commit="$(git rev-parse FETCH_HEAD)"
+    check_folder="$(mktemp -d)" check_running=yes
+    trap end_check EXIT
+    write_check pending running
+    git worktree add --quiet --detach "$check_folder/repo" "$check_main"
+    if ! git -C "$check_folder/repo" merge --quiet --squash "$check_commit" > "$check_folder/log" 2>&1; then
+        write_check failure conflicts
+        check_running=""
+        cat "$check_folder/log" >&2
+        fail "$1 conflicts with main $check_main"
+    fi
+    [[ ! -f "$check_folder/repo/.gitmodules" ]] ||
+        git -C "$check_folder/repo" submodule --quiet update --init --recursive
+    for step in lint test; do
+        log="$(realpath "$(git rev-parse --git-common-dir)")/skali-check-$step.log"
+        # without the lock, and without the login that this program uses
+        if ! (cd "$check_folder/repo" &&
+            env -u GITEA_CLI_HOST -u GITEA_CLI_CONFIG_DIR -u GITEA_CLI_NO_UPDATE_NOTIFIER just "$step") \
+            < /dev/null > "$log" 2>&1 9>&-; then
+            write_check failure "failed in just $step"
+            check_running=""
+            tail -n 40 "$log" >&2
+            fail "just $step failed on $check_commit with main $check_main. All output: $log"
+        fi
+    done
+    write_check success passed
+    check_running=""
+    echo "passed: $1, commit $check_commit with main $check_main"
 }
 
 gitea_pr_merged() {
@@ -397,11 +509,78 @@ gitea_pr_merged() {
     done
 }
 
+# The same table as scripts/list-prds.sh prints for GitHub. It takes the state
+# of the stories from the board, in a few requests however many there are.
+gitea_feature_list() {
+    local features issues here
+    features="$(pages "repos/$plan/milestones?state=open")"
+    find_board
+    here="$(places)"
+    issues="$(pages "repos/$plan/issues?state=open&type=issues&limit=50")"
+    jq -r --arg owner "${plan%%/*}" --argjson issues "$issues" --argjson here "$here" '
+        ($issues | map({feature: .milestone.id, place: ($here[.number | tostring] // "todo")})) as $stories
+        | if . == [] then "No open PRDs in \($owner)." else
+        "\(length) open PRD(s) in \($owner)", "",
+        "| PRD | Title | Slices done | Open slices | Updated |", "|---|---|---|---|---|",
+        (sort_by(.updated_at) | reverse | .[] | .id as $f
+            | "| [F\($f)](\(.html_url)) | \(.title | gsub("\\|"; "\\|")) | "
+              + (if .open_issues + .closed_issues == 0 then "no slices"
+                 else "\(.closed_issues) of \(.open_issues + .closed_issues)" end) + " | "
+              + ([("to-test", "in-progress", "todo", "done") as $place
+                    | ($stories | map(select(.feature == $f and .place == $place)) | length)
+                    | select(. > 0) | "\(.) \($place)"] | if . == [] then "none" else join(", ") end)
+              + " | \(.updated_at[:10]) |") end' <<< "$features"
+}
+
+# Sets issue: the story, when it waits for a test.
+to_be_tested() { # <ref>
+    local number place
+    number="$(issue_number "$1")"
+    issue="$(gt api "repos/$plan/issues/$number")"
+    [[ "$(jq -r .state <<< "$issue")" == open ]] || fail "story $number is closed" 3
+    find_board
+    place="$(places | jq -r --arg n "$number" '.[$n] // "todo"')"
+    [[ "$place" == to-test ]] || fail "story $number is not to be tested: it is in '$place' on the board" 3
+}
+say() { # <issue number> <file>
+    post POST "repos/$plan/issues/$1/comments" "$(jq -n --rawfile body "$2" '{body: $body}')" > /dev/null
+}
+gitea_story_pass() {
+    local number first
+    to_be_tested "$1"
+    number="$(jq .number <<< "$issue")"
+    first="$(pages "repos/$plan/issues/$number/dependencies" |
+        jq -r 'map(select(.state == "open") | "#\(.number)") | join(", ")')"
+    [[ -z "$first" ]] || fail "story $number builds on $first, which must pass first" 3
+    [[ -z "$body_file" ]] || say "$number" "$body_file"
+    post PATCH "repos/$plan/issues/$number" '{"state": "closed"}' > /dev/null
+    move "$(jq .id <<< "$issue")" "done"
+}
+gitea_story_fail() {
+    to_be_tested "$1"
+    say "$(jq .number <<< "$issue")" "$body_file"
+    move "$(jq .id <<< "$issue")" todo
+}
+
+pr_ready() { # <url>
+    local view reason
+    view="$("${service}_pr_view" "$1")"
+    reason="$(jq -r '
+        if .state != "OPEN" then "it is not open"
+        elif .conflicts == "yes" then "it conflicts with main"
+        elif .checks != "passed" then "its checks are \"\(.checks)\" on the newest commit"
+        elif .conflicts != "no" then "it is not known yet whether it conflicts with main; try again"
+        else "" end' <<< "$view")"
+    [[ -z "$reason" ]] || fail "not marked ready: $reason" 3
+    if [[ "$service" == github ]]; then gh pr ready "$1"; else gt pr ready "$1"; fi > /dev/null
+    "${service}_ask_review" "$1"
+}
+
 # --- the commands ------------------------------------------------------------
 
 [[ $# -ge 1 ]] || usage
 # a pull request says itself where it is, also outside its repo
-if [[ "$1 ${2:-}" == "pr state" || "$1 ${2:-}" == "pr merged" ]] && [[ "${3:-}" == https://github.com/* ]]; then
+if [[ "$1 ${2:-}" =~ ^pr\ (state|merged|view|diff)$ ]] && [[ "${3:-}" == https://github.com/* ]]; then
     service=github
 else
     find_service
@@ -413,7 +592,7 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create") ;;
+    where | *" create" | *" list") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
@@ -447,6 +626,8 @@ case "$service $command" in
         gt api "repos/$plan/milestones/$(milestone_number "$1")" \
             --jq '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--\n\(.description)"'
         ;;
+    "github feature list") "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/list-prds.sh" ;;
+    "gitea feature list") gitea_feature_list ;;
     *" feature stories") feature="$1"; "${service}_stories" ;;
 
     *" story create")
@@ -463,6 +644,36 @@ case "$service $command" in
         move "$(gt api "repos/$plan/issues/$(issue_number "$1")" --jq .id)" "${2:-}"
         ;;
 
+    "github story pass" | "github story fail")
+        fail "on GitHub a slice closes with its merge: report the result instead" 2
+        ;;
+    "gitea story pass" | "gitea story fail")
+        [[ $# -eq 1 || ($# -eq 3 && "$2" == --body-file) ]] || usage
+        body_file="${3:-}"
+        [[ -r "$body_file" || ("$command" == "story pass" && $# -eq 1) ]] ||
+            fail "--body-file is missing, or the file cannot be read" 2
+        "gitea_${command/ /_}" "$1"
+        ;;
+
+    "github pr list")
+        gh pr list --limit 200 --json url,isDraft,title \
+            --jq '.[] | [.url, (if .isDraft then "draft" else "ready" end), .title] | @tsv'
+        ;;
+    "gitea pr list") # in every repo of the project
+        pages "repos/issues/search?type=pulls&state=open&owner=${repo%%/*}&limit=50" |
+            jq -r '.[] | [.html_url, (if .pull_request.draft then "draft" else "ready" end), .title] | @tsv'
+        ;;
+    *" pr view") "${service}_pr_view" "$1" ;;
+    "github pr diff") gh pr diff "$1" ;;
+    "gitea pr diff")
+        gitea_pull "$1" > /dev/null
+        gt pr diff "$1"
+        ;;
+    "github pr check") fail "on GitHub its CI checks a pull request: see checks in 'pr view'" 2 ;;
+    "gitea pr check") gitea_pr_check "$1" ;;
+    *" pr ready") pr_ready "$1" ;;
+    "github pr draft") gh pr ready "$1" --undo > /dev/null ;;
+    "gitea pr draft") gt pr ready "$1" --undo > /dev/null ;;
     *" pr create") read_options "$@"; "${service}_pr_create" ;;
     "github pr state") gh pr view "$1" --json state --jq .state ;;
     "gitea pr state")

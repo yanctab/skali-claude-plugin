@@ -36,7 +36,7 @@ case "$what" in
     "issue create") echo "https://github.com/club/app/issues/20" ;;
     "pr create") echo "https://github.com/club/app/pull/30" ;;
     "issue list") cat "$WORK/issues.json" ;;
-    "pr list") cat "$WORK/prs.json" ;;
+    "pr list") if [[ -n "${filter:-}" ]]; then jq -r "$filter" "$WORK/prs.json"; else cat "$WORK/prs.json"; fi ;;
     "issue view" | "pr view") jq -r "$filter" "$WORK/view-${number##*/}.json" ;;
 esac
 FAKE
@@ -98,7 +98,7 @@ jq -n --arg a "$(body 10 None '')" --arg b "$(body '10 (the PRD)' '- Blocked by 
     --arg c "$(body 10 $'- Blocked by #12\n- Blocked by #50' 'Type: HITL')" --arg d "$(body 100 None 'About #10')" '
     [{number: 13, title: "C", body: $c, state: "OPEN", url: "u13"}, {number: 11, title: "A", body: $a, state: "CLOSED", url: "u11"},
      {number: 12, title: "B", body: $b, state: "OPEN", url: "u12"}, {number: 14, title: "D", body: $d, state: "OPEN", url: "u14"}]' > "$WORK/issues.json"
-echo '[{"url": "p1", "body": "Closes #12"}, {"url": "p2", "body": "Closes #130, see #13"}]' > "$WORK/prs.json"
+echo '[{"url": "p1", "title": "One", "isDraft": false, "body": "Closes #12"}, {"url": "p2", "title": "Two", "isDraft": true, "body": "Closes #130, see #13"}]' > "$WORK/prs.json"
 echo '{"state": "OPEN"}' > "$WORK/view-50.json"
 check_criterion "only the stories of the PRD, with their state and what they wait for" \
     '[ "$(work feature stories 10 | jq -c "map([.number, .status, .by_hand, .blocked_by, .waits_for, .pr])")" = \
@@ -118,6 +118,39 @@ REFUSE_REVIEWER=""
 maintainer ""
 check_criterion "and when no maintainer name is set" \
     'work pr create --title "feat: a" --body-file "$WORK/text.md" > /dev/null && grep -q "no maintainer name is set" "$WORK/notes"'
+maintainer mans
+check_criterion "GitHub's open pull requests are listed" \
+    '[ "$(work pr list)" = "$(printf "p1\tready\tOne\np2\tdraft\tTwo")" ]'
+pull() { # <mergeable> <check> [draft state]
+    jq -n --arg m "$1" --argjson c "$2" --arg s "${3:-OPEN}" '{url: "u", title: "t", body: "b", author: {login: "bot"}, state: $s,
+        isDraft: true, headRefOid: "abc", mergeable: $m, statusCheckRollup: $c}' > "$WORK/view-30.json"
+}
+url=https://github.com/club/app/pull/30
+green='{"status": "COMPLETED", "conclusion": "SUCCESS"}'
+check_view() { work pr view "$url" | jq -r '"\(.checks) \(.conflicts)"'; }
+pull MERGEABLE "[$green, {\"state\": \"SUCCESS\"}]"
+check_criterion "green CI and no conflicts are seen" '[ "$(check_view)" = "passed no" ]'
+check_criterion "it is then marked ready, and the maintainer is asked" \
+    'work pr ready "$url" && grep -qx "pr ready $url" "$WORK/calls" && grep -qx "pr edit $url --add-reviewer mans" "$WORK/calls"'
+not_ready() { # <words of the reason>
+    ! work pr ready "$url" && grep -q "$1" "$WORK/notes" && ! grep -q "^pr ready" "$WORK/calls"
+}
+pull MERGEABLE "[$green, {\"status\": \"IN_PROGRESS\", \"conclusion\": \"\"}]"
+check_criterion "not while CI runs" 'not_ready running'
+pull MERGEABLE "[$green, {\"status\": \"COMPLETED\", \"conclusion\": \"FAILURE\"}]"
+check_criterion "not when CI failed" 'not_ready failed'
+pull MERGEABLE "[]"
+check_criterion "not without CI" 'not_ready none'
+pull CONFLICTING "[$green]"
+check_criterion "not with a conflict" 'not_ready "conflicts with main"'
+pull UNKNOWN "[$green]"
+check_criterion "not when a conflict is not known yet" 'not_ready "not known yet"'
+pull MERGEABLE "[$green]" MERGED
+check_criterion "not when it is merged" 'not_ready "not open"'
+check_criterion "it can be made a draft again" 'work pr draft "$url" && grep -qx "pr ready $url --undo" "$WORK/calls"'
+check_criterion "the check is Gitea's; GitHub has CI" '! work pr check "$url" && [ ! -s "$WORK/calls" ]'
+check_criterion "a test closes or moves nothing on GitHub" \
+    '! work story pass 11 && ! work story fail 11 --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 check_criterion "GitHub has no board: starting a story asks nothing" 'work story start 11 && [ ! -s "$WORK/calls" ]'
 
 # the login of a session on Gitea

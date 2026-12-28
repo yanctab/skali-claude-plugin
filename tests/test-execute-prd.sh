@@ -26,10 +26,16 @@ DIR="$(mktemp -d)"
 trap 'rm -rf "$DIR"' EXIT
 printf '%s\n' '#!/bin/bash' 'line="$(head -n 1 "$ANSWERS")"' 'sed -i 1d "$ANSWERS"' \
     '[ "$line" != fail ] || exit 1' 'echo "$line"' > "$DIR/gh"
+sed -i '2i [ "$1" != event ] || { shift 2; . "$LISTENER"; exit; }' "$DIR/gh"
+echo 'exit 1' > "$DIR/none"
+# says that it listens, notes each time, and ends as GitHub's does
+printf '%s\n' '[ "$1" != --help ] || exit 0' 'echo x >> "$LISTENER.times"' \
+    'echo "Listening for events." >&2' 'sleep 0.3; exit "${LISTENER_ENDS:-0}"' > "$DIR/listener"
 chmod +x "$DIR/gh"
 wait_for() {
     printf '%s\n' "$@" > "$DIR/answers"
-    ANSWERS="$DIR/answers" WAIT_FOR_MERGE_SECONDS=0 PATH="$DIR:$PATH" \
+    rm -f "$DIR/listener.times"
+    LISTENER="${LISTENER:-$DIR/none}" ANSWERS="$DIR/answers" WAIT_FOR_MERGE_SECONDS=0 PATH="$DIR:$PATH" \
         bin/skali-wait-for-merge https://github.com/acme/app/pull/7 2>&1
     echo "exit $?"
 }
@@ -37,6 +43,17 @@ check_criterion 'waits past an open pull request and a failed call, until the me
     "[ \"\$(wait_for OPEN fail OPEN MERGED)\" = \$'merged: https://github.com/acme/app/pull/7\\nexit 0' ]"
 check_criterion 'a closed pull request is not taken for a merged one' \
     "wait_for OPEN CLOSED | grep -qx 'exit 1'"
+listened() { cat "$DIR/listener.times" 2> /dev/null | wc -l; }
+export LISTENER="$DIR/listener"
+check_criterion 'on GitHub it listens, and reads the pull request after each event' \
+    "wait_for OPEN OPEN MERGED | grep -qx 'exit 0' && [ \"\$(listened)\" -eq 3 ]"
+check_criterion 'and after an hour without one' \
+    "LISTENER_ENDS=8 wait_for OPEN MERGED | grep -qx 'exit 0' && [ \"\$(listened)\" -eq 2 ]"
+check_criterion 'when GitHub refuses to listen, it asks instead' \
+    "LISTENER_ENDS=1 wait_for OPEN OPEN OPEN MERGED | grep -qx 'exit 0' && [ \"\$(listened)\" -eq 1 ]"
+unset LISTENER
+check_criterion 'it asks less and less often, up to every five minutes' \
+    "grep -q '^longest=300$' bin/skali-wait-for-merge && grep -qF 'pause * 2 < longest' bin/skali-wait-for-merge"
 check_criterion 'gives up when the pull request cannot be read' \
     "wait_for fail fail fail fail fail fail fail fail fail fail | grep -qx 'exit 2'"
 

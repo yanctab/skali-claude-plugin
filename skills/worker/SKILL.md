@@ -50,10 +50,28 @@ developer for that, in this session.
 green and its questions are answered. Nobody tests it before the merge: a
 tester tries the deployed image afterwards, so say in it what was not
 verified. Open one that you make without `skali:execute` with
-`gh pr create --draft`. You never mark it ready: the orchestrating session
-does, when CI is green. Before you push anything more to one that is
-ready, turn it back with `gh pr ready <n> --undo`, also for a rebase or a
-small fix.
+`skali-work pr create --draft`. You never mark it ready: the orchestrating
+session does, when CI is green. Before you push anything more to one that
+is ready, turn it back with `skali-work pr draft <url>`, also for a rebase
+or a small fix.
+
+**On Gitea there is no CI, so you run the check.** `skali-work where` says
+where the repo is. When a draft is open, and after each push to it, run
+`skali-work pr check <url>` with `run_in_background`, in your own checkout.
+It combines the pull request with the latest `main` in a folder of its own,
+runs `just lint` and `just test` there, and writes the result on the
+commit. Fix what fails, push, and run it again. Run it again too when the
+orchestrating session says that `main` has changed. This check is what
+"CI" means below. Never write such a result in another way.
+
+**Wait without asking again and again.** For a merge, use
+`skali-wait-for-merge <url>`, and for CI on GitHub `gh pr checks <url>
+--watch --interval 60`, each once and with `run_in_background`: you are
+woken when it ends. Never write a loop or `sleep` of your own.
+
+**A story that failed its test** comes back to you on Gitea with the
+tester's report as a comment. Run `skali:execute` with its number again, on
+a new branch from the latest `main`.
 
 **When a hook refuses a command,** stop, and report the command and the
 reason. Never write the command another way so that the hook misses it,

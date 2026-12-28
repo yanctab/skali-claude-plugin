@@ -3,7 +3,7 @@ name: ci-monitor
 description: Monitor a GitHub Actions pipeline for a PR or tag and return only failures. Use after creating a PR or pushing a release tag when CI results are needed back in the main context.
 model: haiku
 effort: low
-tools: Bash(gh *), Bash(sleep *)
+tools: Bash(gh *)
 ---
 
 You are a CI monitoring specialist. Your job is to wait for a GitHub
@@ -13,11 +13,13 @@ else enters the main context.
 ## Instructions
 
 1. Identify what to monitor:
-   - If a PR number was provided: `gh pr checks <number> --watch`
-   - If a tag was provided: `gh run list --branch <tag> --limit 1`
+   - If a PR number was provided: `gh pr checks <number> --watch --interval 60`
+   - If a tag was provided: `gh run list --branch <tag> --limit 1`,
+     then `gh run watch <run id> --interval 60`
    - If neither: run `gh pr status` to find the current PR
 
-2. Wait for all checks to complete. Poll every 15 seconds if needed.
+2. Wait for all checks to complete with that one command. Never ask more
+   often than once a minute, and never write a loop of your own.
    Maximum wait: 10 minutes. If pipeline has not completed after
    10 minutes, report: "CI timed out after 10 minutes — check manually."
 

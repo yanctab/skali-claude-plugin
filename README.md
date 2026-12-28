@@ -101,8 +101,8 @@ and your other Claude sessions. It proposes which session takes which
 PRD, one PRD per session, so that they do not change the same files. After
 your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It marks a
-worker's pull request ready when CI is green, there are no conflicts and
-no question is open, and only then tells you to merge it. Testers do not
+worker's pull request ready when CI is green (on Gitea: when `skali-work pr
+check` passed), there are no conflicts and no question is open, and only then tells you to merge it. Testers do not
 test before the merge. It never implements or merges.
 
 **`/skali:worker [session]`** makes a session a worker: it waits for the
@@ -127,7 +127,8 @@ other's way.
 a person would: it runs that commit with a database of its own, opens the
 pages in a browser on a wide screen and a phone, runs the commands, and
 reports what works, what does not and what it could not test, with
-screenshots. It changes no code and writes nothing on GitHub. With
+screenshots. It changes no code and writes nothing on GitHub; on Gitea it
+writes the result of each story. With
 `/skali:orchestrate`, keep one session as the tester. Testers do not test
 before the merge: once per PRD, when all its slices are merged and before
 the PRD is closed, the orchestrating session has the test environment
@@ -137,11 +138,10 @@ image, on the latest `main`, but only what the automated tests do not
 cover; what only a person can check goes to you. A fault found there becomes a new issue or a fix pull
 request. A version goes to production after a tester has tried it.
 
-**`/skali:list-prds`** lists the open PRDs in every repo of the GitHub
-organisation that owns the current repo: how many slices are done, and
-for each open slice whether it has an open pull request, is ready to
-start, or waits on another issue. A PRD is an issue whose title starts
-with `PRD:`.
+**`/skali:list-prds`** lists the open PRDs of the organisation that owns the
+current repo, on GitHub or Gitea: how many slices are done, and how many of
+the open ones are in which state. It does not list the slices. On GitHub a PRD is an issue whose title
+starts with `PRD:`; on Gitea it is a feature.
 
 **`/skali:prd-to-issues <issue>`** breaks a PRD issue into
 implementation issues as vertical slices, each a narrow but complete
@@ -201,6 +201,8 @@ The skills that plan and build call one program for both, `skali-work`:
 | slice | an issue that names its PRD | a story: an issue in `plan`, on the board |
 | what comes first | a line in the issue | a real dependency |
 | pull request | closes its slice when merged | leaves the story open, in "To test" |
+| checks | its CI | `skali-work pr check`, run by the worker |
+| after the test | the slice is closed already; a fault becomes an issue | the tester closes the story, or sends it back to "Todo" with a report |
 | given as | `12` or the URL | `12` or the URL; a feature is `F3` or the URL |
 
 On Gitea a story moves over the board by itself: "In progress" when a session
@@ -211,10 +213,23 @@ are merged can start, also when they are not tested yet.
 At session start the hook logs `gt` and `git` in to Gitea as the agents'
 account, with the login that `just dev` in skali-factory made.
 
+Gitea has no CI here. `skali-work pr check <url>` takes its place: it
+combines the pull request with the latest `main` in a folder of its own, runs
+`just lint` and `just test` there, and writes the result on the commit, where
+you see it in the pull request. So both recipes must work in a fresh checkout
+of the repo. A draft can only be marked ready when that check passed on its
+newest commit with the `main` of that moment; after another merge it has to
+run again.
+
+Sessions wait without asking again and again. For a merge on GitHub,
+`skali-wait-for-merge` listens for GitHub's event; where that is not possible
+it asks, less and less often, up to every five minutes. The orchestrating
+session reads again when a session writes to it, never on a timer.
+
 These work on both: `planning-session`, `new-prd`, `new-tile`,
-`prd-to-issues`, `execute` and `pr-creator`. The others, such as
-`list-prds`, `orchestrate`, `worker`, `tester` and `review-pr`, still work
-only on GitHub.
+`prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `orchestrate`,
+`worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
+are for GitHub.
 
 ### Guard rails
 
@@ -518,7 +533,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
-| `/skali:list-prds` | List the open PRDs in every repo of the current repo's GitHub organisation, with the status of their open slices |
+| `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many of their slices are done and open |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
