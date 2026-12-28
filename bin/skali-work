@@ -17,6 +17,10 @@
 #
 # "create" prints the URL, and what could not be done on stderr.
 #
+# The repo says which service it uses, in .skali.json in its main folder:
+# {"service": "gitea"} or {"service": "github"}. Without it, or when the
+# remote origin is somewhere else, nothing is done.
+#
 # On GitHub, a feature is an issue whose title starts with "PRD:" and a story
 # is an issue that names it under "## Parent". A <ref> is a number or a URL.
 # On Gitea, both are in the repo "plan" of the same organisation: a feature
@@ -44,8 +48,18 @@ usage() {
 
 # --- where the repo is -------------------------------------------------------
 
+# The repo says which service it uses, and origin must agree. Nothing is
+# guessed: work that lands on the wrong service is hard to take back.
 find_service() {
     local origin host path
+    # shellcheck source=../hooks/lib/repo-service.sh
+    source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../hooks/lib/repo-service.sh"
+    git rev-parse --show-toplevel > /dev/null 2>&1 || fail "this folder is not in a git repo"
+    service="$(repo_service .)"
+    case "$service" in
+        "") fail 'this repo does not say which service it uses. Add .skali.json to its main folder, with {"service": "gitea"} or {"service": "github"}. That is for the developer to decide.' ;;
+        invalid) fail '.skali.json must say {"service": "gitea"} or {"service": "github"}' ;;
+    esac
     origin="$(git remote get-url origin 2> /dev/null)" || fail "this folder has no git remote 'origin'"
     if [[ "$origin" =~ ^(https?|ssh)://([^/@]*@)?([^/]+)/(.+)$ ]]; then
         host="${BASH_REMATCH[3]}" path="${BASH_REMATCH[4]}"
@@ -56,11 +70,11 @@ find_service() {
     fi
     path="${path%/}"
     repo="${path%.git}"
-    if [[ "${host%%:*}" == github.com || "${host%%:*}" == ssh.github.com ]]; then
-        service=github
-        return
+    if is_github_address "$origin"; then
+        [[ "$service" == github ]] || fail ".skali.json says gitea, but origin is on GitHub. Nothing was done: point origin to Gitea."
+        return 0
     fi
-    service=gitea
+    [[ "$service" == gitea ]] || fail ".skali.json says github, but origin is not on GitHub. Nothing was done."
     plan="${repo%%/*}/plan"
     # the login that `just dev` of skali-factory makes for the agents
     export GITEA_CLI_CONFIG_DIR="${GITEA_CLI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/skali-factory/gt}"
@@ -293,7 +307,7 @@ gitea_stories() {
     while read -r item; do
         [[ -n "$item" ]] || continue
         number="$(jq .number <<< "$item")"
-        blockers_of="$(pages "repos/$plan/issues/$number/dependencies" | jq -c 'map({number, state})')"
+        blockers_of="$(pages "repos/$plan/issues/$number/dependencies" | jq -c 'map({number, state}) | sort_by(.number)')"
         while read -r blocker state; do
             [[ -n "$blocker" ]] || continue
             jq -e --arg n "$blocker" 'has($n)' <<< "$merged" > /dev/null && continue

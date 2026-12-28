@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 errors=0
 
-for f in .claude-plugin/plugin.json hooks/hooks.json .claude/settings.json; do
+for f in .claude-plugin/plugin.json hooks/hooks.json .claude/settings.json .skali.json; do
     if jq . "$f" > /dev/null 2>&1; then
         echo "ok   json   $f"
     else

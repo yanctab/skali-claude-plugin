@@ -45,6 +45,7 @@ chmod +x "$WORK/bin/gh"
 git init -q "$WORK/repo"
 git -C "$WORK/repo" remote add origin git@github.com:club/app.git
 echo "The text." > "$WORK/text.md"
+service() { echo "{\"service\": \"$1\"}" > "$WORK/repo/.skali.json"; }
 
 work() {
     : > "$WORK/calls"
@@ -52,6 +53,20 @@ work() {
         PATH="$WORK/bin:$PATH" REFUSE_REVIEWER="${REFUSE_REVIEWER:-}" "$ROOT/bin/skali-work" "$@" 2> "$WORK/notes")
 }
 maintainer() { echo "$1" > "$WORK/home/.config/skali-agents/maintainer"; }
+
+# the repo says which service it uses; nothing is guessed
+refused() { # <words of the reason>: and gh was not run
+    ! work feature create --title x --body-file "$WORK/text.md" && grep -q "$1" "$WORK/notes" && [ ! -s "$WORK/calls" ]
+}
+check_criterion "a repo that does not say its service is refused" 'refused "does not say which service"'
+service gitlab
+check_criterion "an unknown service is refused" 'refused "must say"'
+service gitea
+check_criterion "a repo for Gitea with origin on GitHub is refused" 'refused "says gitea, but origin is on GitHub"'
+service github
+git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
+check_criterion "a repo for GitHub with origin on Gitea is refused" 'refused "says github, but origin is not"'
+git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
 
 check_criterion "it finds the repo on GitHub" '[ "$(work where)" = "github club/app" ]'
 

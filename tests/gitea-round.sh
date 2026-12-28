@@ -27,6 +27,7 @@ git config --global user.email test@factory.local
 git config --global "credential.$base.helper" '!gt auth git-credential'
 git clone --quiet "$base/club/app.git" "$XDG_CONFIG_HOME/app"
 cd "$XDG_CONFIG_HOME/app"
+echo '{"service": "gitea"}' > .skali.json
 
 work() {
     "$plugin/bin/skali-work" "$@"

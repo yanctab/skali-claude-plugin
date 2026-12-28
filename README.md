@@ -182,8 +182,18 @@ issue-runner loads the skill before its first frontend edit.
 
 A repo is on GitHub, or on the Gitea that
 [skali-factory](https://github.com/yanctab/skali-factory) runs on your own
-machine. The plugin sees which from the remote `origin`. The skills that
-plan and build call one program for both, `skali-work`:
+machine. The repo says which in `.skali.json`, in its main folder:
+
+```json
+{"service": "gitea"}
+```
+
+Nothing is guessed. Without the file, or when the remote `origin` is on the
+other service, the skills stop and change nothing. In a repo for Gitea, a
+hook also refuses `gh` and a push to GitHub: there, GitHub is only for
+releases, and you make those.
+
+The skills that plan and build call one program for both, `skali-work`:
 
 | | GitHub | Gitea |
 |---|---|---|
@@ -217,6 +227,7 @@ Hooks stop the mistakes that prose rules do not:
 | refuse commit on main | `git commit` on `main`/`master` is refused |
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
+| refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
 | rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
