@@ -57,7 +57,7 @@ for s in 'Tile' 'Actions and permissions' 'Data' 'API' 'Jobs' 'Settings' 'Pages'
 done
 
 check_criterion 'the issue is filed with a PRD: title so prd-to-issues and execute accept it' \
-    "grep -q 'gh issue create --title \"PRD: tile <id>\"' $SKILL && grep -q -- '--title \"PRD: tile <id>\"' $AGENT"
+    "grep -q 'skali-work feature create --title \"PRD: tile <id>\"' $SKILL && grep -q -- '--title \"PRD: tile <id>\"' $AGENT"
 
 check_criterion 'file-mode does not invoke the researcher' \
     "grep -q 'Do NOT' $SKILL && grep -q 'invoke the .tile-researcher. agent in file-mode' $SKILL"

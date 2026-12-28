@@ -206,12 +206,9 @@ check_criterion 'no skill, command or agent assigns to @me' \
     '! grep -rn "@me" agents skills commands'
 for f in agents/issue-slicer.md agents/prd-researcher.md agents/tile-researcher.md \
     skills/new-prd/SKILL.md skills/new-tile/SKILL.md; do
-    check_criterion "$f assigns to the maintainer, and says when the issue is unassigned" \
-        "grep -q 'skali-maintainer' $f && grep -q -- '--assignee <name>' $f && grep -q 'unassigned' $f"
-done
-for f in agents/issue-slicer.md agents/prd-researcher.md agents/tile-researcher.md; do
-    check_criterion "$f may run skali-maintainer" \
-        "grep -q '^tools:.*Bash(skali-maintainer)' $f"
+    # skali-work assigns to the maintainer, see test-skali-work.sh
+    check_criterion "$f files with skali-work, and says when the issue is unassigned" \
+        "grep -qE 'skali-work (feature|story) create' $f && ! grep -q 'gh issue create' $f && grep -q 'unassigned' $f"
 done
 check_criterion 'prd-to-issues passes the note about unassigned issues on' \
     "grep -q 'unassigned' skills/prd-to-issues/SKILL.md"

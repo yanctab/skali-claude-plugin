@@ -38,9 +38,9 @@ check_criterion "the loop passes --draft to issue-runner, each time" \
 check_criterion "issue-runner passes --draft to pr-creator" \
     "says $RUNNER 'If the caller gave you \`--draft\`, pass it on to the pr-creator agent.'"
 check_criterion "pr-creator opens a draft when it is given --draft" \
-    "grep -qF 'gh pr create --draft --title' $CREATOR"
+    "says $CREATOR 'Add \`--draft\` when you were given \`--draft\`.'"
 check_criterion "and an ordinary pull request without it" \
-    "grep -q '^gh pr create --title' $CREATOR"
+    "grep -q '^skali-work pr create --title' $CREATOR"
 check_criterion "it does not open an ordinary one when GitHub refuses the draft" \
     "says $CREATOR 'do not open the pull request without \`--draft\` instead'"
 check_criterion "the pr-creator command takes --draft too, and keeps it out of the title" \

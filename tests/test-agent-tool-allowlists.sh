@@ -25,10 +25,10 @@ get_frontmatter() {
     awk '/^---$/{c++; if(c==2) exit} c==1 && !/^---$/{print}' "$file"
 }
 
-# ── pr-creator: only git push and gh pr create are used ──────────────────────
+# ── pr-creator: git, and skali-work to open the pull request ─────────────────
 
-check_criterion 'agents/pr-creator.md declares tools: Bash(git *), Bash(gh *), Bash(skali-maintainer)' \
-    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Bash(git \*), Bash(gh \*), Bash(skali-maintainer)$'"
+check_criterion 'agents/pr-creator.md declares tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work pr create *)' \
+    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Write, Bash(git \*), Bash(mktemp \*), Bash(skali-work pr create \*)$'"
 
 # ── test-runner: just test (plain or scoped), just selftest, just --dump ─────
 
@@ -45,20 +45,20 @@ check_criterion 'agents/lint-checker.md declares tools: Bash(just lint), skali-w
 check_criterion 'agents/ci-monitor.md declares tools: Bash(gh *), Bash(sleep *)' \
     "get_frontmatter agents/ci-monitor.md | grep -q '^tools: Bash(gh \*), Bash(sleep \*)$'"
 
-# ── issue-runner: only gh issue view needed; just and pr delegated; Skill loads frontend-design
+# ── issue-runner: reads and starts a story; just and pr delegated; Skill loads frontend-design
 
-check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh issue view *), Agent, Skill' \
-    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(gh issue view \*), Agent, Skill$'"
+check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(skali-work kind *), Bash(skali-work story view *), Bash(skali-work story start *), Agent, Skill' \
+    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(skali-work kind \*), Bash(skali-work story view \*), Bash(skali-work story start \*), Agent, Skill$'"
 
-# ── prd-researcher: only gh issue create needed; exploration delegated ─────────
+# ── prd-researcher: only files a feature; exploration delegated ─────────
 
-check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *), Bash(skali-maintainer)' \
-    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create \*), Bash(skali-maintainer)$'"
+check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create *)' \
+    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create \*)$'"
 
 # ── issue-slicer: view PRD and create slice issues; no close/edit ──────────────
 
-check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view *), Bash(gh issue create *), Bash(skali-maintainer)' \
-    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(gh issue view \*), Bash(gh issue create \*), Bash(skali-maintainer)$'"
+check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature view *), Bash(skali-work story create *)' \
+    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature view \*), Bash(skali-work story create \*)$'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

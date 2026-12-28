@@ -1,0 +1,473 @@
+#!/usr/bin/env bash
+# Features, stories and pull requests, wherever the repo keeps them. The
+# skills and agents call this program and never need to know the service.
+#
+#   skali-work where
+#   skali-work kind <ref>                      "feature" or "story", a tab, the title
+#   skali-work feature create --title <t> --body-file <f>
+#   skali-work feature view <ref>
+#   skali-work feature stories <ref>           JSON, see below
+#   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]...
+#   skali-work story view <ref>
+#   skali-work story start <ref>               refused when somebody works on it
+#   skali-work story move <ref> todo|in-progress|to-test|done
+#   skali-work pr create --title <t> --body-file <f> [--story <ref>] [--draft]
+#   skali-work pr state <url>                  OPEN, MERGED or CLOSED
+#   skali-work pr merged <url>                 moves its story to "To test"
+#
+# "create" prints the URL, and what could not be done on stderr.
+#
+# The repo says which service it uses, in .skali.json in its main folder:
+# {"service": "gitea"} or {"service": "github"}. Without it, or when the
+# remote origin is somewhere else, nothing is done.
+#
+# On GitHub, a feature is an issue whose title starts with "PRD:" and a story
+# is an issue that names it under "## Parent". A <ref> is a number or a URL.
+# On Gitea, both are in the repo "plan" of the same organisation: a feature
+# is a milestone (<ref>: its URL or F3) and a story an issue (its URL or 12).
+#
+# "feature stories" prints a list of
+#   {number, url, title, status, by_hand, blocked_by, waits_for, pr}
+#   status      open, working, review (an open pull request), to-test, done
+#   by_hand     a person has to do it
+#   blocked_by  the numbers of the stories that come first
+#   waits_for   those of them whose work is not merged yet
+#   pr          the URL of the open pull request, or null
+#
+# It is in bin/, which Claude Code puts on the PATH.
+set -euo pipefail
+
+fail() {
+    echo "skali-work: $1" >&2
+    exit "${2:-1}"
+}
+usage() {
+    sed -n '/^#   skali-work/s/^#   //p' "$0" >&2
+    exit 2
+}
+
+# --- where the repo is -------------------------------------------------------
+
+# The repo says which service it uses, and origin must agree. Nothing is
+# guessed: work that lands on the wrong service is hard to take back.
+find_service() {
+    local origin host path
+    # shellcheck source=../hooks/lib/repo-service.sh
+    source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../hooks/lib/repo-service.sh"
+    git rev-parse --show-toplevel > /dev/null 2>&1 || fail "this folder is not in a git repo"
+    service="$(repo_service .)"
+    case "$service" in
+        "") fail 'this repo does not say which service it uses. Add .skali.json to its main folder, with {"service": "gitea"} or {"service": "github"}. That is for the developer to decide.' ;;
+        invalid) fail '.skali.json must say {"service": "gitea"} or {"service": "github"}' ;;
+    esac
+    origin="$(git remote get-url origin 2> /dev/null)" || fail "this folder has no git remote 'origin'"
+    if [[ "$origin" =~ ^(https?|ssh)://([^/@]*@)?([^/]+)/(.+)$ ]]; then
+        host="${BASH_REMATCH[3]}" path="${BASH_REMATCH[4]}"
+    elif [[ "$origin" =~ ^([^/@]+@)?([^/:]+):(.+)$ ]]; then
+        host="${BASH_REMATCH[2]}" path="${BASH_REMATCH[3]}"
+    else
+        fail "cannot tell the service from the remote 'origin'"
+    fi
+    path="${path%/}"
+    repo="${path%.git}"
+    if is_github_address "$origin"; then
+        [[ "$service" == github ]] || fail ".skali.json says gitea, but origin is on GitHub. Nothing was done: point origin to Gitea."
+        return 0
+    fi
+    [[ "$service" == gitea ]] || fail ".skali.json says github, but origin is not on GitHub. Nothing was done."
+    plan="${repo%%/*}/plan"
+    # the login that `just dev` of skali-factory makes for the agents
+    export GITEA_CLI_CONFIG_DIR="${GITEA_CLI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/skali-factory/gt}"
+    export GITEA_CLI_NO_UPDATE_NOTIFIER=1
+    gt --version 2> /dev/null | grep -q '^https://gitea.com/gitea/cli/' ||
+        fail "origin is on Gitea, but gt, its CLI, is missing: run just setup in skali-factory"
+    # an address for git over SSH does not say where the API is; gt then
+    # takes the Gitea it is logged in to
+    [[ "$origin" =~ ^(https?)://([^/@]*@)?([^/]+)/ ]] && export GITEA_CLI_HOST="${BASH_REMATCH[1]}://${BASH_REMATCH[3]}"
+    return 0
+}
+
+# --- arguments ---------------------------------------------------------------
+
+title="" body_file="" feature="" story="" draft=false
+blockers=()
+read_options() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --draft) draft=true; shift; continue ;;
+            --title | --body-file | --feature | --story | --blocked-by) ;;
+            *) fail "unknown argument: $1" 2 ;;
+        esac
+        [[ $# -ge 2 && -n "$2" ]] || fail "$1 needs a value" 2
+        case "$1" in
+            --title) title="$2" ;;
+            --body-file) body_file="$2" ;;
+            --feature) feature="$2" ;;
+            --story) story="$2" ;;
+            --blocked-by) blockers+=("$2") ;;
+        esac
+        shift 2
+    done
+    [[ -n "$title" ]] || fail "--title is missing" 2
+    [[ -r "$body_file" ]] || fail "--body-file is missing, or the file cannot be read" 2
+}
+
+# Prints the number in <ref>.
+issue_number() {
+    local re='^(#|https?://[^ ]+/issues/)?([0-9]+)/?(#.*)?$'
+    [[ "$1" =~ $re ]] || fail "not a story: $1" 2
+    if [[ "$service" == gitea && "$1" == http* && "$1" != *"/$plan/issues/"* ]]; then
+        fail "$1 is not in $plan, the plan of this repo's project" 2
+    fi
+    echo "${BASH_REMATCH[2]}"
+}
+is_milestone() {
+    [[ "$1" =~ ^([Ff]|https?://[^ ]+/milestone/)[0-9]+/?$ ]]
+}
+milestone_number() {
+    is_milestone "$1" || fail "not a feature: $1. Give its URL (.../milestone/3) or F3." 2
+    if [[ "$1" == http* && "$1" != *"/$plan/milestone/"* ]]; then
+        fail "$1 is not in $plan, the plan of this repo's project" 2
+    fi
+    local number="${1%/}"
+    echo "${number##*[!0-9]}"
+}
+
+# jq: the text under a heading, and whether a person has to do the story
+jq_text='
+    def section($name):
+        ("\n" + ((. // "") | gsub("\r"; "")))
+        | (capture("\n## " + $name + "[ \t]*\n(?<text>(.|\n)*?)(\n## |$)") // {text: ""}).text;
+    def by_hand: (. // "") | test("Type: HITL|\\*\\*HITL|This is HITL");
+    def numbers: [scan("(?i)blocked by[^\n]*") | scan("#([0-9]+)") | .[0] | tonumber] | unique;
+'
+
+# --- GitHub ------------------------------------------------------------------
+
+github_create() { # <title> <body file>
+    local maintainer
+    maintainer="$("${BASH_SOURCE[0]%/*}/skali-maintainer")" || maintainer=""
+    if [[ -n "$maintainer" ]]; then
+        gh issue create --title "$1" --body-file "$2" --assignee "$maintainer"
+    else
+        gh issue create --title "$1" --body-file "$2"
+        echo "Left unassigned: no maintainer name is set (see \"The agents' account\" in the plugin's README)." >&2
+    fi
+}
+
+github_story_create() {
+    local parent blocker text
+    parent="$(issue_number "$feature")"
+    text="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$text'" EXIT
+    {
+        printf '## Parent\n\n#%s\n\n' "$parent"
+        cat "$body_file"
+        printf '\n\n## Blocked by\n\n'
+        [[ ${#blockers[@]} -gt 0 ]] || echo "None — can start immediately"
+        for blocker in "${blockers[@]+"${blockers[@]}"}"; do
+            blocker="$(issue_number "$blocker")"
+            echo "- Blocked by #$blocker"
+        done
+    } > "$text"
+    github_create "$title" "$text"
+}
+
+github_stories() {
+    local parent all prs others="[]" number state
+    parent="$(issue_number "$feature")"
+    all="$(gh issue list --state all --search '"Parent" in:body' --limit 1000 --json number,title,body,state,url)"
+    all="$(jq --argjson parent "$parent" "$jq_text"'
+        map(select(.body | section("Parent") | capture("^\\s*#(?<n>[0-9]+)") | .n | tonumber == $parent)
+            | . + {blocked_by: (.body | section("Blocked by") | numbers)})' <<< "$all")"
+    prs="$(gh pr list --state open --limit 200 --json url,body)"
+    # a blocker can be a story of another feature
+    for number in $(jq -r '[.[].blocked_by[]] - [.[].number] | unique[]' <<< "$all"); do
+        state="$(gh issue view "$number" --json state --jq .state)"
+        others="$(jq --argjson n "$number" --arg s "$state" '. + [{number: $n, state: $s}]' <<< "$others")"
+    done
+    jq -n --argjson all "$all" --argjson prs "$prs" --argjson others "$others" "$jq_text"'
+        ($all + $others | map(select(.state == "OPEN") | .number)) as $unfinished
+        | $all | sort_by(.number) | map(
+            .number as $n
+            | ([$prs[] | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b")) | .url][0]) as $pr
+            | {number, url, title,
+               status: (if .state != "OPEN" then "done" elif $pr then "review" else "open" end),
+               by_hand: (.body | by_hand),
+               blocked_by, waits_for: [.blocked_by[] | select(IN($unfinished[]))], pr: $pr})'
+}
+
+github_pr_create() {
+    local text url maintainer
+    text="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$text'" EXIT
+    cat "$body_file" > "$text"
+    [[ -z "$story" ]] || printf '\n\nCloses #%s\n' "$(issue_number "$story")" >> "$text"
+    if $draft; then
+        gh pr create --draft --title "$title" --body-file "$text"
+        return
+    fi
+    url="$(gh pr create --title "$title" --body-file "$text")"
+    echo "$url"
+    maintainer="$("${BASH_SOURCE[0]%/*}/skali-maintainer")" || maintainer=""
+    if [[ -z "$maintainer" ]]; then
+        echo "No reviewer: no maintainer name is set." >&2
+    elif ! gh pr edit "$url" --add-reviewer "$maintainer" > /dev/null 2>&1; then
+        echo "No reviewer: GitHub refused $maintainer, as it does when the pull request was opened by the maintainer's own account." >&2
+    fi
+}
+
+# --- Gitea -------------------------------------------------------------------
+
+post() { # <method> <path> <json>
+    gt api -X "$1" "$2" --input - <<< "$3"
+}
+pages() { # <path>: every page of a list, as one list
+    gt api "$1" --paginate --slurp | jq 'add // []'
+}
+
+# Sets board, and columns: {"todo": 1, ...}
+find_board() {
+    board="$(pages "orgs/${plan%%/*}/projects?state=open" | jq -r 'map(select(.title == "Stories"))[0].id // empty')"
+    [[ -n "$board" ]] || fail "the project ${plan%%/*} has no board 'Stories': run just project ${plan%%/*} in skali-factory"
+    columns="$(pages "orgs/${plan%%/*}/projects/$board/columns" |
+        jq 'map({key: (.title | ascii_downcase | gsub(" "; "-")), value: .id}) | from_entries')"
+}
+move() { # <issue id> <column>
+    local column
+    column="$(jq -r --arg c "$2" '.[$c] // empty' <<< "$columns")"
+    [[ -n "$column" ]] || fail "the board has no column '$2'" 2
+    gt api -X POST "orgs/${plan%%/*}/projects/$board/columns/$column/issues/$1" --silent
+}
+# Prints {"<issue number>": "<column>"} for the whole board.
+places() {
+    local name
+    for name in $(jq -r 'keys[]' <<< "$columns"); do
+        pages "orgs/${plan%%/*}/projects/$board/columns/$(jq -r --arg c "$name" '.[$c]' <<< "$columns")/issues" |
+            jq --arg c "$name" --arg plan "$plan" \
+                'map(select(.repository.full_name == $plan) | {key: (.number | tostring), value: $c}) | from_entries'
+    done | jq -s 'add // {}'
+}
+# Prints [{url, state}] for the pull requests that say "For <plan>#<number>".
+pulls_of() { # <issue number>
+    pages "repos/$plan/issues/$1/timeline" | jq --arg ref "$plan#$1" '
+        [.[] | select(.type == "pull_ref") | .ref_issue
+            | select((.body // "") | gsub("\r"; "") | split("\n") | any(. == "For " + $ref))
+            | {url: .html_url, state: (if .pull_request.merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end)}]
+        | unique_by(.url)'
+}
+
+gitea_story_create() {
+    local milestone issue number blocker
+    milestone="$(milestone_number "$feature")"
+    find_board
+    for blocker in "${blockers[@]+"${blockers[@]}"}"; do
+        issue_number "$blocker" > /dev/null
+    done
+    issue="$(jq -n --arg title "$title" --rawfile body "$body_file" --argjson milestone "$milestone" \
+        '{title: $title, body: $body, milestone: $milestone}')"
+    issue="$(post POST "repos/$plan/issues" "$issue")"
+    number="$(jq .number <<< "$issue")"
+    jq -r .html_url <<< "$issue"
+    move "$(jq .id <<< "$issue")" todo
+    for blocker in "${blockers[@]+"${blockers[@]}"}"; do
+        blocker="$(issue_number "$blocker")"
+        post POST "repos/$plan/issues/$number/dependencies" \
+            "$(jq -n --arg plan "$plan" --argjson n "$blocker" '($plan / "/") as [$o, $r] | {owner: $o, repo: $r, index: $n}')" > /dev/null
+    done
+}
+
+gitea_story_view() {
+    local number issue blocked
+    number="$(issue_number "$1")"
+    issue="$(gt api "repos/$plan/issues/$number")"
+    blocked="$(pages "repos/$plan/issues/$number/dependencies")"
+    jq -r --argjson blocked "$blocked" '
+        "title:\t\(.title)", "number:\t\(.number)", "url:\t\(.html_url)", "state:\t\(.state)",
+        "feature:\t\(if .milestone then "F\(.milestone.id) \(.milestone.title)" else "none" end)",
+        "blocked by:\t\(if $blocked == [] then "none" else ($blocked | map("#\(.number) \(.title) (\(.state))") | join(", ")) end)",
+        "--", .body' <<< "$issue"
+    pages "repos/$plan/issues/$number/comments" | jq -r '.[] | "--", "\(.user.login) wrote:", .body'
+}
+
+gitea_stories() {
+    local milestone issues here number item blockers_of pulls result="[]" merged="{}"
+    milestone="$(milestone_number "$feature")"
+    find_board
+    here="$(places)"
+    issues="$(pages "repos/$plan/issues?state=all&type=issues&limit=50" |
+        jq --argjson m "$milestone" 'map(select(.milestone.id == $m)) | sort_by(.number)')"
+    is_merged() { # <number> <state>: its work is in main
+        [[ "$2" == closed ]] && return 0
+        jq -e --arg n "$1" '.[$n] == "to-test" or .[$n] == "done"' <<< "$here" > /dev/null && return 0
+        pulls_of "$1" | jq -e 'any(.state == "MERGED") and all(.state != "OPEN")' > /dev/null
+    }
+    while read -r item; do
+        [[ -n "$item" ]] || continue
+        number="$(jq .number <<< "$item")"
+        blockers_of="$(pages "repos/$plan/issues/$number/dependencies" | jq -c 'map({number, state}) | sort_by(.number)')"
+        while read -r blocker state; do
+            [[ -n "$blocker" ]] || continue
+            jq -e --arg n "$blocker" 'has($n)' <<< "$merged" > /dev/null && continue
+            merged="$(jq --arg n "$blocker" --argjson is "$(is_merged "$blocker" "$state" && echo true || echo false)" \
+                '. + {($n): $is}' <<< "$merged")"
+        done < <(jq -r '.[] | "\(.number) \(.state)"' <<< "$blockers_of")
+        pulls="$(pulls_of "$number")"
+        result="$(jq --argjson i "$item" --argjson here "$here" --argjson b "$blockers_of" \
+            --argjson merged "$merged" --argjson pulls "$pulls" "$jq_text"'
+            ($here[$i.number | tostring] // "todo") as $place
+            | ([$pulls[] | select(.state == "OPEN") | .url][0]) as $pr
+            | . + [{number: $i.number, url: $i.html_url, title: $i.title,
+                status: (if $i.state == "closed" then "done"
+                    elif $pr then "review"
+                    elif $place == "to-test" or $place == "done" then "to-test"
+                    elif $place == "todo" then "open"
+                    # merged, and nobody has moved it on the board
+                    elif any($pulls[]; .state == "MERGED") then "to-test"
+                    else "working" end),
+                by_hand: ($i.body | by_hand),
+                blocked_by: ($b | map(.number)),
+                waits_for: ($b | map(.number | select($merged[tostring] | not))),
+                pr: $pr}]' <<< "$result")"
+    done < <(jq -c '.[]' <<< "$issues")
+    echo "$result"
+}
+
+gitea_story_start() {
+    local number issue place
+    number="$(issue_number "$1")"
+    issue="$(gt api "repos/$plan/issues/$number")"
+    [[ "$(jq -r .state <<< "$issue")" == open ]] || fail "story $number is closed" 3
+    find_board
+    place="$(places | jq -r --arg n "$number" '.[$n] // "todo"')"
+    [[ "$place" == todo ]] || fail "story $number is not free: it is in '$place' on the board" 3
+    move "$(jq .id <<< "$issue")" in-progress
+    post PATCH "repos/$plan/issues/$number" "{\"assignees\":[\"$(gt api user --jq .login)\"]}" > /dev/null
+}
+
+gitea_pr_create() {
+    local text number url body_flags=() reviewers me
+    text="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$text'" EXIT
+    cat "$body_file" > "$text"
+    if [[ -n "$story" ]]; then
+        number="$(issue_number "$story")"
+        printf '\n\nFor %s#%s\n' "$plan" "$number" >> "$text"
+    fi
+    $draft && body_flags=(--draft)
+    url="$(gt pr create -R "$repo" --head "$(git branch --show-current)" --base main \
+        --title "$title" --body-file "$text" "${body_flags[@]+"${body_flags[@]}"}" --yes)"
+    url="$(grep -oE 'https?://[^ ]+/pulls/[0-9]+' <<< "$url" | tail -n 1)"
+    [[ -n "$url" ]] || fail "Gitea gave no address for the pull request"
+    echo "$url"
+    $draft && return
+    # whoever owns the project reviews
+    me="$(gt api user --jq .login)"
+    reviewers="$(gt api "orgs/${repo%%/*}/teams?limit=50" --jq '.[] | select(.name == "Owners") | .id')" || reviewers=""
+    [[ -z "$reviewers" ]] || reviewers="$(gt api "teams/$reviewers/members" --slurp --paginate |
+        jq -c --arg me "$me" '{reviewers: (add // [] | map(.login) | . - [$me])}')"
+    if [[ -z "$reviewers" || "$reviewers" == '{"reviewers":[]}' ]] ||
+        ! post POST "repos/$repo/pulls/${url##*/}/requested_reviewers" "$reviewers" > /dev/null 2>&1; then
+        echo "No reviewer: Gitea could not ask an owner of ${repo%%/*}." >&2
+    fi
+}
+
+gitea_pull() { # <url>: the pull request as JSON
+    local re='^https?://[^/]+/([^/]+/[^/]+)/pulls/([0-9]+)$'
+    [[ "$1" =~ $re ]] || fail "not a pull request: $1" 2
+    gt api "repos/${BASH_REMATCH[1]}/pulls/${BASH_REMATCH[2]}"
+}
+
+gitea_pr_merged() {
+    local pull numbers number issue
+    pull="$(gitea_pull "$1")"
+    [[ "$(jq .merged <<< "$pull")" == true ]] || fail "$1 is not merged"
+    numbers="$(jq -r --arg start "For $plan#" '(.body // "") | gsub("\r"; "") | split("\n")[]
+        | select(startswith($start)) | ltrimstr($start) | select(test("^[0-9]+$"))' <<< "$pull")"
+    [[ -n "$numbers" ]] || return 0
+    find_board
+    for number in $numbers; do
+        issue="$(gt api "repos/$plan/issues/$number")"
+        [[ "$(jq -r .state <<< "$issue")" == open ]] || continue
+        move "$(jq .id <<< "$issue")" to-test
+        echo "Story $number is ready to be tested: $(jq -r .html_url <<< "$issue")"
+    done
+}
+
+# --- the commands ------------------------------------------------------------
+
+[[ $# -ge 1 ]] || usage
+# a pull request says itself where it is, also outside its repo
+if [[ "$1 ${2:-}" == "pr state" || "$1 ${2:-}" == "pr merged" ]] && [[ "${3:-}" == https://github.com/* ]]; then
+    service=github
+else
+    find_service
+fi
+
+command="$1"
+case "$command" in
+    where | kind) shift ;;
+    *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
+esac
+case "$command" in
+    where | *" create") ;;
+    *) [[ -n "${1:-}" ]] || usage ;;
+esac
+
+case "$service $command" in
+    "github where") echo "github $repo" ;;
+    "gitea where") echo "gitea $repo, features and stories in $plan" ;;
+
+    "github kind")
+        gh issue view "$1" --json title --jq '(if .title | startswith("PRD:") then "feature" else "story" end) + "\t" + .title'
+        ;;
+    "gitea kind")
+        if is_milestone "$1"; then
+            printf 'feature\t%s\n' "$(gt api "repos/$plan/milestones/$(milestone_number "$1")" --jq .title)"
+        else
+            printf 'story\t%s\n' "$(gt api "repos/$plan/issues/$(issue_number "$1")" --jq .title)"
+        fi
+        ;;
+
+    "github feature create")
+        read_options "$@"
+        github_create "PRD: ${title#PRD: }" "$body_file"
+        ;;
+    "gitea feature create")
+        read_options "$@"
+        number="$(post POST "repos/$plan/milestones" "$(jq -n --arg title "${title#PRD: }" --rawfile body "$body_file" \
+            '{title: $title, description: $body}')" | jq .id)"
+        gt api "repos/$plan" --jq ".html_url + \"/milestone/$number\""
+        ;;
+    "github feature view" | "github story view") gh issue view "$1" --comments ;;
+    "gitea feature view")
+        gt api "repos/$plan/milestones/$(milestone_number "$1")" \
+            --jq '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--\n\(.description)"'
+        ;;
+    *" feature stories") feature="$1"; "${service}_stories" ;;
+
+    *" story create")
+        read_options "$@"
+        [[ -n "$feature" ]] || fail "--feature is missing" 2
+        "${service}_story_create"
+        ;;
+    "gitea story view") gitea_story_view "$1" ;;
+    # GitHub has no board: an open pull request shows who works on a story
+    "github story start" | "github story move" | "github pr merged") ;;
+    "gitea story start") gitea_story_start "$1" ;;
+    "gitea story move")
+        find_board
+        move "$(gt api "repos/$plan/issues/$(issue_number "$1")" --jq .id)" "${2:-}"
+        ;;
+
+    *" pr create") read_options "$@"; "${service}_pr_create" ;;
+    "github pr state") gh pr view "$1" --json state --jq .state ;;
+    "gitea pr state")
+        gitea_pull "$1" | jq -r 'if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end'
+        ;;
+    "gitea pr merged") gitea_pr_merged "$1" ;;
+    *) usage ;;
+esac

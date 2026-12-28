@@ -1,6 +1,6 @@
 ---
 name: prd-to-issues
-description: Break a PRD issue into implementation issues as vertical tracer-bullet slices. Requires a PRD GitHub issue number or URL as input.
+description: Break a PRD into stories, as vertical tracer-bullet slices. Requires the PRD's number or URL as input.
 model: opus
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, Write, Agent, Bash
@@ -9,12 +9,13 @@ allowed-tools: Read, Glob, Grep, Write, Agent, Bash
 # PRD to Issues
 
 Break a PRD that was filed by `/new-prd` into independently-grabbable
-GitHub issues, each a vertical tracer-bullet slice through every
-integration layer. Requires a PRD issue number or URL as input.
+stories, each a vertical tracer-bullet slice through every
+integration layer. Requires the PRD's number or URL as input: on GitHub an
+issue (`12`), on Gitea a feature in the project's plan (its URL, or `F3`).
 
 ## Process
 
-1. Require a GitHub issue number or URL as argument. If none was
+1. Require the number or URL of a PRD as argument. If none was
    supplied, stop and ask the developer for one. Do not synthesise a
    PRD inline.
 

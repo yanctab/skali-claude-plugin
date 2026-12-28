@@ -11,7 +11,12 @@
 # earlier part of the command makes it, the branch is unknown and left empty.
 # A commit can be undone, so a hook need not guess; a push stays strict.
 #
-# find_git_pushes sets# two arrays with one entry per git push in the command:
+#   find_program_dirs <program> "<command>" ["<start dir>"]
+#
+# find_program_dirs sets PROGRAM_DIRS: the folder that each run of another
+# program starts in, one entry per run.
+#
+# find_git_pushes sets three arrays with one entry per git push in the command:
 #
 #   GIT_PUSH_ARGS      the words after "push", up to the end of that simple
 #                      command. A push with no arguments gives an empty entry,
@@ -21,6 +26,7 @@
 #                      Empty for a detached HEAD or outside a repo. The repo is
 #                      found from the start dir (default: the current one),
 #                      moved by an earlier cd and by git -C.
+#   GIT_PUSH_DIRS      the folder that the push runs in.
 #
 # The command is split at &&, ||, ;, |, & and line breaks, so a push is
 # found wherever it sits in a chain, and the words of the commands chained
@@ -77,12 +83,35 @@ find_git_pushes() {
     _find_git push strict "$@"
     GIT_PUSH_ARGS=("${_GIT_ARGS[@]+"${_GIT_ARGS[@]}"}")
     GIT_PUSH_BRANCHES=("${_GIT_BRANCHES[@]+"${_GIT_BRANCHES[@]}"}")
+    # shellcheck disable=SC2034  # read by the hook that sources this file
+    GIT_PUSH_DIRS=("${_GIT_DIRS[@]+"${_GIT_DIRS[@]}"}")
 }
 
 find_git_commits() {
     _find_git commit unknown "$@"
     # shellcheck disable=SC2034  # read by the hook that sources this file
     GIT_COMMIT_BRANCHES=("${_GIT_BRANCHES[@]+"${_GIT_BRANCHES[@]}"}")
+}
+
+find_program_dirs() {
+    # shellcheck disable=SC2034  # read by the hook that sources this file
+    PROGRAM_DIRS=()
+    local program="$1" segments="$2" dir="${3:-$PWD}" op segment
+    local program_re='^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?'"$program"'([[:space:]]|$)'
+    local cd_re='^cd[[:space:]]+(.*[^[:space:])}])'
+    segments="${segments//\\$'\n'/ }"
+    # a program inside $( ) or backquotes runs too
+    for op in '&&' '||' ';' '|' '&' '$(' '`'; do
+        segments="${segments//"$op"/$'\n'}"
+    done
+    while IFS= read -r segment; do
+        segment="$(printf '%s' "$segment" | sed -E 's/^([[:space:]]|[({!]|(then|do|else|exec|command|if|while|until|time)[[:space:]])*//')"
+        if [[ "$segment" =~ $cd_re ]]; then
+            dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}")"
+        elif [[ "$segment" =~ $program_re ]]; then
+            PROGRAM_DIRS+=("$dir")
+        fi
+    done <<< "$segments"
 }
 
 # _find_git <push|commit> <strict|unknown> "<command>" ["<start dir>"]
@@ -104,6 +133,7 @@ _find_git() {
 
     _GIT_ARGS=()
     _GIT_BRANCHES=()
+    _GIT_DIRS=()
     while IFS= read -r segment; do
         # Drop leading whitespace, subshell/group openers and shell keywords
         segment="$(printf '%s' "$segment" | sed -E 's/^([[:space:]]|[({!]|(then|do|else|exec|command)[[:space:]])*//')"
@@ -130,6 +160,7 @@ _find_git() {
             fi
             _GIT_ARGS+=("$args")
             _GIT_BRANCHES+=("$branch")
+            _GIT_DIRS+=("$git_dir")
         else
             branch="$(_git_push_switched_branch "$git_dir" "$args")"
             switched="${branch:-$switched}"

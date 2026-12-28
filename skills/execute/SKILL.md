@@ -1,27 +1,28 @@
 ---
 name: execute
-description: Implement a GitHub issue using test-driven development. For a single non-PRD slice, delegates to issue-runner. For a PRD:-titled issue, dispatches to loop-orchestrator which runs all filed slices serially. Requires a GitHub issue number or URL as input.
+description: Implement a story using test-driven development. For a single non-PRD slice, delegates to issue-runner. For a PRD, dispatches to loop-orchestrator which runs all filed slices serially. Requires its number or URL as input.
 model: sonnet
 disable-model-invocation: true
-allowed-tools: Read, Write, Bash(just *), Bash(git *), Bash(gh *), Bash(skali-wait-for-merge *), Agent, SendMessage
+allowed-tools: Read, Write, Bash(just *), Bash(git *), Bash(gh *), Bash(skali-work *), Bash(skali-wait-for-merge *), Agent, SendMessage
 ---
 
 # Execute
 
-Implement one GitHub issue using test-driven development. Assumes the
+Implement one story using test-driven development. Assumes the
 project is already bootstrapped by `/init-project` (build, lint, test,
 CI, and release pipelines working). Run `/prd-to-issues` first if you
 want to break a PRD into slices before executing — but you can also
-pass a `PRD:`-titled issue directly and `/execute` will dispatch to the
+pass a PRD directly and `/execute` will dispatch to the
 loop automatically.
 
 Note: local `.md`-path PRD mode (pointing at a markdown file instead of
-a GitHub issue URL) is out of scope for this skill; always pass a GitHub
-issue URL or number.
+its URL) is out of scope for this skill; always pass a URL or number. On
+GitHub both are issues. On Gitea a story is an issue in the project's plan
+(`12`) and a PRD is a feature there (its URL, or `F3`).
 
 ## Process
 
-1. Require a GitHub issue number or URL as argument. If none was
+1. Require the number or URL of a story or PRD as argument. If none was
    supplied, stop and ask the developer for one.
 
    `--draft` (optional) opens every pull request as a draft. A session
@@ -29,13 +30,13 @@ issue URL or number.
 
 **Step 1a — Title-based dispatch**
 
-Fetch the issue title:
+Ask what it is. The answer is `feature` or `story`, and the title:
 
 ```
-gh issue view <num-or-url> --json title --jq .title
+skali-work kind <num-or-url>
 ```
 
-- If the title begins with `PRD:`, this is a PRD issue. Derive
+- If it is a `feature`, it is a PRD. Derive
   `prd-slug` from the title: lowercase the entire title, replace
   every run of non-alphanumeric characters with a single hyphen,
   and strip any leading or trailing hyphens. Then invoke the
@@ -49,7 +50,7 @@ gh issue view <num-or-url> --json title --jq .title
     squash-merge it. Then run `skali-wait-for-merge <url>` with
     `run_in_background`. When it ends with `merged`, invoke the
     `loop-orchestrator` agent again for the same PRD: it reads the state
-    from GitHub and takes the next slice. When it ends in another way,
+    again and takes the next slice. When it ends in another way,
     tell the developer and stop.
     With `--draft`, do not ask the developer to merge: the orchestrating
     session tells them when CI is green and nothing is open. Wait for the merge in the
@@ -61,7 +62,7 @@ gh issue view <num-or-url> --json title --jq .title
   slice's pull request is open, when it is merged, when you are stuck,
   and when you stop.
 
-- If the title does NOT begin with `PRD:`, fall through to step 2
+- If it is a `story`, fall through to step 2
   unchanged.
 
 2. Invoke the `issue-runner` agent with the issue reference. Pass
@@ -86,5 +87,7 @@ gh issue view <num-or-url> --json title --jq .title
 
 5. Remind the developer to review and **squash-merge** the PR (per the
    repo's merge convention); with `--draft`, say instead that it is a
-   draft until the orchestrating session marks it ready. Do not wait for or act on the merge — a
-   separate `/execute` invocation handles the next issue.
+   draft until the orchestrating session marks it ready. Do not act on the merge — a
+   separate `/execute` invocation handles the next issue. When
+   `skali-work where` says `gitea`, run `skali-wait-for-merge <url>` with
+   `run_in_background`: after the merge it moves the story to "To test".

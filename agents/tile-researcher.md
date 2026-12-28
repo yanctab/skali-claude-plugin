@@ -1,8 +1,8 @@
 ---
 name: tile-researcher
-description: Researches a new skali tile against the codebase, drafts a tile PRD, and files it as a GitHub issue. Invoked twice by `/new-tile` — first with the tile id to return a tile sketch, then with the sketch plus the developer's answers to file the issue.
+description: Researches a new skali tile against the codebase, drafts a tile PRD, and files it as a feature. Invoked twice by `/new-tile` — first with the tile id to return a tile sketch, then with the sketch plus the developer's answers to file the issue.
 model: opus
-tools: Read, Glob, Grep, Write, Agent, Bash(gh issue create *), Bash(skali-maintainer)
+tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create *)
 ---
 
 You synthesise tile PRDs from the current conversation and the codebase.
@@ -238,22 +238,15 @@ PRD_FILE=$(mktemp /tmp/tile-prd-XXXXXX.md)
 
 Write the tile PRD markdown to `$PRD_FILE`.
 
-The issue is assigned to the maintainer, never to whoever is logged in.
-First run `skali-maintainer`: it prints the maintainer's GitHub name.
-
-- It prints a name: add `--assignee <name>`, with that name, to the command
-  below.
-- It prints nothing: file the issue without `--assignee`, and say that it is
-  left unassigned because no maintainer name is set (see "The agents'
-  account" in the plugin's README).
-
-Then file the issue:
+Then file it. The program puts it where the repo keeps its features, on
+GitHub or Gitea:
 
 ```
-gh issue create \
+skali-work feature create \
   --title "PRD: tile <id>" \
   --body-file $PRD_FILE
 ```
 
-Return the issue URL on its own line. If the issue was left unassigned, add
-one line after it that says so and why; return nothing else.
+Return the URL that it prints on its own line. If it says that the feature
+was left unassigned, add one line after it that says so and why; return
+nothing else.

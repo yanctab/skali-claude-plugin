@@ -52,24 +52,15 @@ check_criterion 'agents/loop-orchestrator.md tools does NOT contain bare Bash(gi
 check_criterion 'agents/loop-orchestrator.md tools contains Agent' \
     "get_frontmatter '$FILE' | grep '^tools:' | grep -q '\bAgent\b'"
 
-check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh issue list *)' \
-    "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh issue list \*)'"
-
-check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh issue view *)' \
-    "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh issue view \*)'"
+check_criterion 'agents/loop-orchestrator.md reads the slices with skali-work, and nothing else' \
+    "get_frontmatter '$FILE' | grep -q '^tools: Agent, Bash(skali-work feature stories \*)$'"
 
 check_criterion 'agents/loop-orchestrator.md cannot merge a pull request' \
     "! get_frontmatter '$FILE' | grep '^tools:' | grep -q 'gh pr merge'"
 
-check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh pr status)' \
-    "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh pr status)'"
-
-check_criterion 'agents/loop-orchestrator.md tools contains Bash(gh pr view *)' \
-    "get_frontmatter '$FILE' | grep '^tools:' | grep -q 'Bash(gh pr view \*)'"
-
 text() { tr -s '\n ' ' ' < "$FILE"; }
 check_criterion 'a blocker in another PRD holds a slice back' \
-    "text | grep -qF 'Look up every other blocker, such as a slice of another PRD'"
+    "text | grep -qF 'also when they belong to another PRD'"
 check_criterion 'a slice by hand is not dispatched' \
     "text | grep -qF 'a slice that is **by hand**'"
 check_criterion 'it returns at a pull request instead of polling' \

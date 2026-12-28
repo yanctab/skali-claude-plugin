@@ -73,7 +73,7 @@ never overwrites an existing file without asking and never edits
 anything under `skali/`.
 
 **`/skali:new-tile [id | file.md]`** captures a new tile as a tile PRD
-and files it as a GitHub issue; no code changes. It works like
+and files it (see [GitHub or Gitea](#github-or-gitea)); no code changes. It works like
 `/skali:new-prd`, but the subject is one tile. The tile-researcher
 subagent reads the module contract and the existing tiles, shows you a
 tile sketch to confirm, then drafts the PRD. A tile PRD has the same
@@ -84,7 +84,8 @@ is checked first: it must be a slug and must not clash with a tile in
 `tiles/` or `skali/tiles/`.
 
 **`/skali:new-prd [file.md]`** captures any other feature as a Product
-Requirements Document and files it as a GitHub issue; no code changes.
+Requirements Document and files it (see [GitHub or
+Gitea](#github-or-gitea)); no code changes.
 Without an argument it researches the codebase through the
 prd-researcher subagent, shows you a module sketch to confirm, then
 drafts and files the PRD. With a `.md` file it validates the required
@@ -177,6 +178,44 @@ Every change under `frontend/` or `tiles/*/frontend/` is designed with the
 components and theme roles. PRDs and slices that touch UI say so, and
 issue-runner loads the skill before its first frontend edit.
 
+### GitHub or Gitea
+
+A repo is on GitHub, or on the Gitea that
+[skali-factory](https://github.com/yanctab/skali-factory) runs on your own
+machine. The repo says which in `.skali.json`, in its main folder:
+
+```json
+{"service": "gitea"}
+```
+
+Nothing is guessed. Without the file, or when the remote `origin` is on the
+other service, the skills stop and change nothing. In a repo for Gitea, a
+hook also refuses `gh` and a push to GitHub: there, GitHub is only for
+releases, and you make those.
+
+The skills that plan and build call one program for both, `skali-work`:
+
+| | GitHub | Gitea |
+|---|---|---|
+| PRD | an issue titled `PRD: ...` | a feature: a milestone in the project's repo `plan` |
+| slice | an issue that names its PRD | a story: an issue in `plan`, on the board |
+| what comes first | a line in the issue | a real dependency |
+| pull request | closes its slice when merged | leaves the story open, in "To test" |
+| given as | `12` or the URL | `12` or the URL; a feature is `F3` or the URL |
+
+On Gitea a story moves over the board by itself: "In progress" when a session
+takes it, so that no other session does the same work, and "To test" when its
+pull request is merged while a session waits for it. A story whose blockers
+are merged can start, also when they are not tested yet.
+
+At session start the hook logs `gt` and `git` in to Gitea as the agents'
+account, with the login that `just dev` in skali-factory made.
+
+These work on both: `planning-session`, `new-prd`, `new-tile`,
+`prd-to-issues`, `execute` and `pr-creator`. The others, such as
+`list-prds`, `orchestrate`, `worker`, `tester` and `review-pr`, still work
+only on GitHub.
+
 ### Guard rails
 
 Hooks stop the mistakes that prose rules do not:
@@ -188,8 +227,9 @@ Hooks stop the mistakes that prose rules do not:
 | refuse commit on main | `git commit` on `main`/`master` is refused |
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
+| refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
-| rebase before PR | `gh pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
+| rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
 
 Issues that skills file (PRDs and slices) are assigned to the maintainer by
@@ -494,6 +534,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 just setup    install jq, just, gh and the claude CLI if missing
 just lint     validate the JSON manifests and the shell scripts
 just test     run every tests/test-*.sh
+just test-gitea   one round on a Gitea of its own (needs ../skali-factory and Docker)
 just build    lint, then test
 just evals    run the live agent evals (slow, costs tokens)
 just release  open a pull request with the new version
