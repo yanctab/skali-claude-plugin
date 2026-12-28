@@ -1,8 +1,10 @@
 name: CI
 
+# GitHub only gets releases. just release in skali-factory puts the commit on
+# this branch first, and on main when this passed.
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [candidate]
 
 # the job only reads
 permissions:

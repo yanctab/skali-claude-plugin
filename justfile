@@ -42,7 +42,7 @@ setup:
 release:
     @scripts/release.sh
 
-# after its merge: tag the merged commit of main, which starts the release
+# after its merge: tag the merged commit of main
 release-tag version:
     @scripts/release-tag.sh "{{ version }}"
 

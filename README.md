@@ -560,7 +560,7 @@ just test-gitea   one round on a Gitea of its own (needs ../skali-factory and Do
 just build    lint, then test
 just evals    run the live agent evals (slow, costs tokens)
 just release  open a pull request with the new version
-just release-tag X.Y.Z   after its merge: tag main, which starts the release
+just release-tag X.Y.Z   after its merge: tag main
 ```
 
 The hook scripts are tested by feeding them the JSON Claude Code sends
@@ -570,15 +570,18 @@ not part of `just test`; run them with `just evals`.
 
 ### Releasing
 
-A release takes two steps, since `main` changes only through a pull request.
+A release takes three steps, since `main` changes only through a pull request
+and the work is on Gitea, while Claude Code installs the plugin from GitHub.
 
 1. `just release` asks for the bump (major, minor or patch), bumps the
    version of `origin/main` in a worktree of its own, runs lint and test,
    pushes the branch `chore/release-vX.Y.Z` and opens its pull request.
 2. After the squash merge, `just release-tag X.Y.Z` sets the tag `vX.Y.Z`
    on the commit of `main` that brought in that version. It refuses when
-   `origin/main` does not have the version, or when the tag exists. The tag
-   starts the release workflow, which creates the GitHub release.
+   `origin/main` does not have the version, or when the tag exists.
+3. In skali-factory, `just release skali skali-claude-plugin` publishes `main`
+   and the tag on GitHub, after its CI passed there. The tag starts the
+   release workflow, which creates the GitHub release.
 
 A tag `v*` cannot be moved or deleted, and a published release cannot be
 changed: a faulty release is followed by the next version. The first release

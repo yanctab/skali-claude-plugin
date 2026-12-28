@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # The two steps of a release, through the just recipes, on a copy of the repo
-# whose origin is a local bare clone and whose gh only notes what it was asked
+# whose origin is a local bare clone and whose skali-work only notes what it
+# was asked, and on which branch
 
 ERRORS=0
 
@@ -26,22 +27,20 @@ export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 unset GIT_CONFIG_COUNT
 
-mkdir -p "$tmp/bin"
-cat > "$tmp/bin/gh" <<'GH'
-#!/bin/sh
-printf '%s\n' "$*" >> "$GH_LOG"
-GH
-chmod +x "$tmp/bin/gh"
-export PATH="$tmp/bin:$PATH" GH_LOG="$tmp/gh.log"
+export WORK_LOG="$tmp/work.log"
 
 # the pretend origin is a bare clone of a seed repo
 git init -q -b main "$tmp/seed"
-mkdir -p "$tmp/seed/scripts" "$tmp/seed/.claude-plugin"
+mkdir -p "$tmp/seed/scripts" "$tmp/seed/.claude-plugin" "$tmp/seed/bin"
+cat > "$tmp/seed/bin/skali-work" <<'WORK'
+#!/bin/sh
+printf '%s: %s\n' "$(git branch --show-current)" "$*" >> "$WORK_LOG"
+WORK
 cp "$repo/justfile" "$tmp/seed/"
 cp "$repo"/scripts/release*.sh "$tmp/seed/scripts/"
 printf '#!/bin/sh\n' > "$tmp/seed/scripts/lint.sh"
 cp "$tmp/seed/scripts/lint.sh" "$tmp/seed/scripts/test.sh"
-chmod +x "$tmp"/seed/scripts/*.sh
+chmod +x "$tmp"/seed/scripts/*.sh "$tmp/seed/bin/skali-work"
 echo '{ "name": "demo", "version": "0.1.3" }' > "$tmp/seed/.claude-plugin/plugin.json"
 git -C "$tmp/seed" add -A
 git -C "$tmp/seed" commit -qm "start"
@@ -69,12 +68,12 @@ check_criterion "just release ends well" "[ $status -eq 0 ] || { cat '$tmp/out';
 check_criterion "it puts the new version on a branch of its own" \
     "[ \"\$(version_on chore/release-v0.2.0)\" = 0.2.0 ]"
 check_criterion "it opens a pull request for that branch against main" \
-    "grep -q '^pr create --base main --head chore/release-v0.2.0 --title chore(release): bump version to v0.2.0 ' '$GH_LOG'"
+    "grep -q '^chore/release-v0.2.0: pr create --title chore(release): bump version to v0.2.0 ' '$WORK_LOG'"
 check_criterion "main in the origin is unchanged" \
     "[ \"\$(origin rev-parse main)\" = $main_before ]"
 check_criterion "it sets no tag" "[ -z \"\$(origin tag)\" ]"
 check_criterion "it leaves the checkout as it was" \
-    "[ -z \"\$(git status --porcelain)\" ] && [ \"\$(git rev-parse HEAD)\" = $main_before ]"
+    "[ -z \"\$(git status --porcelain)\" ] && [ \"\$(git rev-parse HEAD)\" = $main_before ] && [ \"\$(git branch --format='%(refname:short)')\" = main ]"
 
 # step 2: the tag on the merged commit
 tag_commit() {

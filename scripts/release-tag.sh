@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The second step of a release: the tag on the commit that brought the version
-# to main. It reads origin/main, never the checkout. The tag starts the release
-# workflow.
+# to main. It reads origin/main, never the checkout. Publishing the tag on
+# GitHub starts the release workflow there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -47,5 +47,5 @@ if ! git push -q origin "refs/tags/$tag"; then
     exit 1
 fi
 
-echo "Tagged $commit as $tag. The release workflow makes the release."
+echo "Tagged $commit as $tag. Publish it from skali-factory: just release <project> <repo>"
 echo "If the plugin is listed in a marketplace, update its entry to ref $tag."
