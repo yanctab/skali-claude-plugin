@@ -349,12 +349,16 @@ full suite once, before the pull request:
 | RED / GREEN / REFACTOR, Rust change in tile `hello` | test-runner with scope `hello --rust --no-variants` | `just test hello --rust --no-variants` |
 | RED / GREEN / REFACTOR, both sides of crate `auth` | test-runner with scope `auth --no-variants` | `just test auth --no-variants` |
 | the cycle touches `variants/`, `skali.just`, `scripts/` or a tile's migrations | the same, without `--no-variants` | `just test hello --rust` |
+| only the browser smoke tests are needed (skali only) | test-runner with scope `--smoke` | `just test --smoke` |
 | final verification | test-runner with no scope | `just test` |
 | final verification, when `skali.just`, a `justfile` or `scripts/` changed | test-runner, selftest | `just selftest` |
 
 The target comes from the path: `tiles/<id>/` gives `<id>`,
 `backend/crates/<name>/` gives `<name>`. The first line of every result
 is `Scope: <what ran>`.
+
+`--smoke` goes alone, with no target and no other flag. Only skali has
+smoke tests, and a variant repo says so.
 
 In a repo whose `test` recipe takes no arguments (an older skali),
 test-runner runs plain `just test` and says that the scope was ignored.

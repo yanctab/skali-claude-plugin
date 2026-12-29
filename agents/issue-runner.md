@@ -195,6 +195,10 @@ the code changed this cycle:
   changed this cycle. Leave both out when both sides changed.
 - **`--no-variants`** — add it, unless the change touches `variants/`,
   `skali.just`, `scripts/` or a tile's migrations.
+- **`--smoke`** — runs only the browser smoke tests; use it when those
+  are the tests to run. `--smoke` goes alone: no target and no other flag.
+  Only skali has smoke tests, and
+  a variant repo says so.
 
 Examples:
 
