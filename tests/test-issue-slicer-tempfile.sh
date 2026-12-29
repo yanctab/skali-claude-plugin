@@ -37,6 +37,13 @@ check_criterion "issue-slicer: --body-file uses shell variable form" \
 check_criterion "issue-slicer: --title argument preserved on the skali-work story create line" \
     "grep -qE 'skali-work story create.*--title' '$ISSUE_SLICER_AGENT'"
 
+# Criterion 5: the Write tool refuses an existing file that it has not read,
+# so mktemp makes a directory and the file in it is new
+check_criterion "issue-slicer: mktemp makes a directory, the file in it is new" \
+    "grep -qF 'SLICE_BODY=\$(mktemp -d -t slice-<N>.XXXXXX)/body.md' '$ISSUE_SLICER_AGENT'"
+check_criterion "issue-slicer: files nothing when the Write fails" \
+    "grep -qF 'If the Write fails, stop' '$ISSUE_SLICER_AGENT'"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All issue-slicer tempfile tests passed."

@@ -19,11 +19,12 @@ git log main..HEAD --format="%B" | head -80
 
 Use the git log output to produce:
 
-- **title** — a short imperative summary (max 72 chars) drawn from the
-  most recent commit subject, or from the branch name if no commits exist
-  yet. If the user typed text after `/pr-creator` treat that text as the
-  title instead and skip the derivation. `--draft` is not part of the
-  title: it asks for a draft pull request.
+- **title** — a Conventional Commit subject, `<type>(<scope>): <summary>`
+  in the imperative and at most 65 characters, since it becomes the commit
+  on `main`. Draw it from the commits since main, or from the branch name
+  if no commits exist yet. If the user typed text after `/pr-creator`,
+  treat that text as the title instead and skip the derivation.
+  `--draft` is not part of the title: it asks for a draft pull request.
 - **body** — a markdown summary with two sections:
 
   ```

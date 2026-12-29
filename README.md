@@ -190,14 +190,17 @@ machine. The repo says which in `.skali.json`, in its main folder:
 
 Nothing is guessed. Without the file, or when the remote `origin` is on the
 other service, the skills stop and change nothing. In a repo for Gitea, a
-hook also refuses `gh` and a push to GitHub: there, GitHub is only for
-releases, and you make those.
+hook also refuses `gh` and a push to GitHub: there, main gets to
+GitHub with `just sync` in skali-factory. That opens a pull
+request, which you merge there. Another hook lets only the session that
+orchestrates run it. That prevents mistakes; it is no lock, since every session
+on your machine runs as you.
 
 The skills that plan and build call one program for both, `skali-work`:
 
 | | GitHub | Gitea |
 |---|---|---|
-| PRD | an issue titled `PRD: ...` | a feature: a milestone in the project's repo `plan` |
+| PRD | an issue titled `PRD: ...` | a feature: a milestone in the project's repo `plan`, with its text in the file `features/F3.md` there |
 | slice | an issue that names its PRD | a story: an issue in `plan`, on the board |
 | what comes first | a line in the issue | a real dependency |
 | pull request | closes its slice when merged | leaves the story open, in "To test" |
@@ -208,7 +211,14 @@ The skills that plan and build call one program for both, `skali-work`:
 On Gitea the plan covers every repo of the project, so a story has a label
 with the repo that it changes, such as `repo/skali`. It gets that of the repo
 it was planned in, or another one with `--repo`. A session can only start
-stories of the repo it is in.
+stories of the repo it is in. The list of PRDs shows the repos of each, taken
+from its stories.
+
+A second label says what it is: `type/story` for something new or changed,
+`type/bug` for a fault, or `type/test` for a manual test of finished work.
+A test session runs a manual test, or you do when it is also marked by hand; a
+session that writes code leaves it alone. Automated tests are part of the story
+they test. It is a story unless `--type` says otherwise.
 
 On Gitea a story moves over the board by itself: "In progress" when a session
 takes it, so that no other session does the same work, and "To test" when its
@@ -238,6 +248,41 @@ These work on both: `planning-session`, `new-prd`, `new-tile`,
 `worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
+### One folder for a project
+
+Keep the clones of a project on Gitea next to each other, with skali-factory
+among them, and name each folder after its repo:
+
+```
+my-project/
+  skali-factory/
+  skali/
+  skali-claude-plugin/
+```
+
+The session that orchestrates looks for skali-factory next to the repo it is in,
+to bring finished work to GitHub. Elsewhere it works too, but then it has to ask
+you where it is.
+
+**Start each session in a repo, not in the folder above them.** The skills and
+hooks read `.skali.json`, `CLAUDE.md` and the git remote of the repo they are in.
+
+| Session | Start it in |
+|---|---|
+| worker | the repo whose stories it does; it cannot start those of another |
+| orchestrator | any repo of the project: features and stories are the same from each |
+| tester | the repo that has what it tests, such as the test environment |
+
+A session works in the folder it was started in. To give it another repo to
+read along in as well:
+
+```sh
+claude --add-dir ../skali-factory
+```
+
+A change in another repo is a story of its own, with its own pull request, done
+by a session in that repo.
+
 ### Guard rails
 
 Hooks stop the mistakes that prose rules do not:
@@ -250,9 +295,14 @@ Hooks stop the mistakes that prose rules do not:
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
 | refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
+| guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
 | rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
+
+The hooks that watch for a command look at what the shell runs, not at a
+word in quoted text, a heredoc or a comment. They are guard rails, not a
+sandbox: a command fed to a shell through a heredoc or a pipe is not seen.
 
 Issues that skills file (PRDs and slices) are assigned to the maintainer by
 name, never to whoever is logged in. Without the name they are left
@@ -299,12 +349,16 @@ full suite once, before the pull request:
 | RED / GREEN / REFACTOR, Rust change in tile `hello` | test-runner with scope `hello --rust --no-variants` | `just test hello --rust --no-variants` |
 | RED / GREEN / REFACTOR, both sides of crate `auth` | test-runner with scope `auth --no-variants` | `just test auth --no-variants` |
 | the cycle touches `variants/`, `skali.just`, `scripts/` or a tile's migrations | the same, without `--no-variants` | `just test hello --rust` |
+| only the browser smoke tests are needed (skali only) | test-runner with scope `--smoke` | `just test --smoke` |
 | final verification | test-runner with no scope | `just test` |
 | final verification, when `skali.just`, a `justfile` or `scripts/` changed | test-runner, selftest | `just selftest` |
 
 The target comes from the path: `tiles/<id>/` gives `<id>`,
 `backend/crates/<name>/` gives `<name>`. The first line of every result
 is `Scope: <what ran>`.
+
+`--smoke` goes alone, with no target and no other flag. Only skali has
+smoke tests, and a variant repo says so.
 
 In a repo whose `test` recipe takes no arguments (an older skali),
 test-runner runs plain `just test` and says that the scope was ignored.
@@ -545,6 +599,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
 | `/skali:review-pr <pr>` | Review a pull request; returns `approved`, `needs-fix` or `halt` with findings |
+| `/skali:sync [PRD \| repo]` | Bring finished work from Gitea to GitHub, as a pull request that you merge there. Only in the session that orchestrates; another one gives you the commands |
 | `/skali:commit` | Stage changes and create a conventional commit with approval |
 | `/skali:pr-creator [--draft]` | Push the current branch and open a pull request, or a draft |
 
@@ -560,7 +615,7 @@ just test-gitea   one round on a Gitea of its own (needs ../skali-factory and Do
 just build    lint, then test
 just evals    run the live agent evals (slow, costs tokens)
 just release  open a pull request with the new version
-just release-tag X.Y.Z   after its merge: tag main, which starts the release
+just release-tag X.Y.Z   after its merge: tag main
 ```
 
 The hook scripts are tested by feeding them the JSON Claude Code sends
@@ -570,15 +625,18 @@ not part of `just test`; run them with `just evals`.
 
 ### Releasing
 
-A release takes two steps, since `main` changes only through a pull request.
+A release is a version of what is on GitHub, where Claude Code installs the
+plugin from. The work is on Gitea, so it takes these steps:
 
 1. `just release` asks for the bump (major, minor or patch), bumps the
    version of `origin/main` in a worktree of its own, runs lint and test,
-   pushes the branch `chore/release-vX.Y.Z` and opens its pull request.
-2. After the squash merge, `just release-tag X.Y.Z` sets the tag `vX.Y.Z`
-   on the commit of `main` that brought in that version. It refuses when
-   `origin/main` does not have the version, or when the tag exists. The tag
-   starts the release workflow, which creates the GitHub release.
+   pushes the branch `chore/release-vX.Y.Z` and opens its pull request in Gitea.
+2. After that merge, in skali-factory: `just sync skali skali-claude-plugin`. It
+   opens a pull request on GitHub, where CI runs. Merge it there.
+3. `just release-tag X.Y.Z` sets the tag `vX.Y.Z` on GitHub, on the commit of
+   `main` there that brought in that version. It refuses when `main` on GitHub
+   does not have the version, or when the tag exists. The tag starts the release
+   workflow, which creates the GitHub release.
 
 A tag `v*` cannot be moved or deleted, and a published release cannot be
 changed: a faulty release is followed by the next version. The first release

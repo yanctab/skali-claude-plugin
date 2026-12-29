@@ -77,6 +77,15 @@ check_criterion 'a bare git push on a later line is validated' "[ $CODE -eq 2 ]"
 run "$WORK/plugin" 1 'git log --oneline && gh pr create --base main --title "push x"'
 check_criterion 'a chain without a git push is never gated' "[ $CODE -eq 0 ] && [ -z \"\$CALLS\" ]"
 
+run "$WORK/plugin" 1 'bash -c "git push origin feat/x"'
+check_criterion 'a push given to bash -c is validated' "[ $CODE -eq 2 ]"
+
+run "$WORK/plugin" 1 $'cat > t.sh <<E\ngit push origin feat/x\nE'
+check_criterion 'a heredoc that names a push is never gated' "[ $CODE -eq 0 ] && [ -z \"\$CALLS\" ]"
+
+run "$WORK/plugin" 1 'echo "a && git push"'
+check_criterion 'a quoted string that names a push is never gated' "[ $CODE -eq 0 ] && [ -z \"\$CALLS\" ]"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All pre-push validate hook tests passed."

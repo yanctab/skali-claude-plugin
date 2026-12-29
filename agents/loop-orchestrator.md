@@ -27,6 +27,7 @@ It prints a JSON list with one entry for each slice:
 - `number`, `url`, `title`
 - `status` — `open`, `working` (somebody has taken it), `review` (it has an open pull request), `to-test` (merged, not tested yet) or `done`
 - `by_hand` — a person does it
+- `type` — `story`, `bug`, `test` (a manual test) or null
 - `blocked_by` — the numbers of the slices that come first
 - `waits_for` — those of them whose work is not merged yet, also when they belong to another PRD
 - `pr` — the URL of its open pull request
@@ -46,9 +47,10 @@ Never dispatch, in any mode, and record the reason instead:
 
 - a slice that is `working`, `review`, `to-test` or `done`
 - a slice that is **by hand** (`by_hand`). A person does it.
+- a slice that is a **manual test** (`type` is `test`). A test session or a person runs it.
 - a slice for **another repo** (`here` is false). A session in a clone of that repo does it.
 - a slice that is **waiting**: without `--no-wait`, `waits_for` is not empty; with `--no-wait`, it names a slice outside the list
-- a slice that depends, directly or through others, on a by-hand slice that is not done, or on a waiting slice
+- a slice that depends, directly or through others, on a by-hand slice or a manual test that is not done, or on a waiting slice
 
 ## Step 3 — Topological sort (Kahn's algorithm)
 
@@ -86,12 +88,12 @@ Report each slice's outcome:
 
 | Slice | Title | Status | PR URL |
 |-------|-------|--------|--------|
-| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / by hand / for the repo <name> / skipped / halted | url |
+| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / by hand / manual test / for the repo <name> / skipped / halted | url |
 
 End with one of:
 - `Waiting for merge: <PR URL>` when a slice has an open pull request.
 - `Nothing ready: <what the slices wait for>.` when open slices are left and none can be dispatched.
-- `Loop complete: every slice is merged.` Add `To be tested: #<n>, ...` when slices are `to-test`.
+- `Loop complete: every slice is merged.` Manual tests do not count here. Add `To be tested: #<n>, ...` when slices are `to-test`, or are manual tests that are not done.
 - `Loop halted: <reason>.`
 
 Include all PR URLs for the developer to review.

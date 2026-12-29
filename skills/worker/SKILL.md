@@ -34,9 +34,14 @@ When it asks whether you are a worker, answer with the same facts.
 - Run `skali:execute` with the number you got and `--draft`. A PRD goes on
   by itself from slice to slice after each merge.
 - Finish what you have started before you take something new, unless you
-  are asked to stop.
+  are asked to stop. A job is not finished while its pull request is open,
+  also as a draft that waits for CI, a tester or an answer: a fix can still
+  come back. When you are given new work while one is open, tell the
+  orchestrating session so, and wait.
 - Start from the latest `origin/main`, and work only on branches and
   worktrees of your own. Never touch those of another session.
+- One job per worktree: a fix for an open pull request goes on its own
+  branch, in the worktree where you wrote it.
 - Stay away from the files and shared things that the orchestrating
   session says others use. Ask it before you use what exists once per
   machine, such as the local cluster.
@@ -50,7 +55,8 @@ developer for that, in this session.
 green and its questions are answered. Nobody tests it before the merge: a
 tester tries the deployed image afterwards, so say in it what was not
 verified. Open one that you make without `skali:execute` with
-`skali-work pr create --draft`. You never mark it ready: the orchestrating
+`skali-work pr create --draft` and with a Conventional Commit title, since
+it becomes the commit on `main`. You never mark it ready: the orchestrating
 session does, when CI is green. Before you push anything more to one that
 is ready, turn it back with `skali-work pr draft <url>`, also for a rebase
 or a small fix.

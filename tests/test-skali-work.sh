@@ -70,6 +70,20 @@ git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
 
 check_criterion "it finds the repo on GitHub" '[ "$(work where)" = "github club/app" ]'
 
+# gt says who it is on its first line and may still be writing when that is read
+cat > "$WORK/bin/gt" << 'FAKE'
+#!/bin/bash
+echo "https://gitea.com/gitea/cli/releases/tag/v2.3.0"
+head -c 200000 /dev/zero | tr '\0' x
+FAKE
+chmod +x "$WORK/bin/gt"
+service gitea
+git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
+check_criterion "gt is found when it writes more after the line that names it" '[ "$(work where)" = "gitea club/app, features and stories in club/plan" ]'
+service github
+git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
+rm "$WORK/bin/gt"
+
 # features and stories
 maintainer ""
 check_criterion "a feature is an issue with a PRD: title, and says that it is unassigned" \
@@ -87,6 +101,9 @@ check_criterion "a story without blockers can start" 'grep -q "^None — can sta
 check_criterion "a slice for another repo is refused on GitHub, where it is an issue of that repo" \
     '! work story create --feature 10 --title x --body-file "$WORK/text.md" --repo other && [ ! -s "$WORK/calls" ] &&
      work story create --feature 10 --title x --body-file "$WORK/text.md" --repo app > /dev/null'
+check_criterion "a type is accepted, and only one of the three" \
+    '! work story create --feature 10 --title x --body-file "$WORK/text.md" --type idea && [ ! -s "$WORK/calls" ] &&
+     work story create --feature 10 --title x --body-file "$WORK/text.md" --type bug > /dev/null'
 check_criterion "a missing title is refused" '! work story create --feature 10 --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 check_criterion "a missing PRD is refused" '! work story create --title x --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 
@@ -119,6 +136,16 @@ mv "$WORK/short.json" "$WORK/issues.json"
 check_criterion "a pull request closes its story, and the maintainer is asked for a review" \
     '[ "$(work pr create --title "feat: a" --body-file "$WORK/text.md" --story 11)" = https://github.com/club/app/pull/30 ] &&
      tail -n 1 "$WORK/body" | grep -qx "Closes #11" && grep -q "^pr edit https://github.com/club/app/pull/30 --add-reviewer mans$" "$WORK/calls"'
+for title in "Log in through Gitea and see your projects" "Language: the Theme page" "feat:no space" \
+    "wip: a" "feat(Ui): a" "feat: $(printf 'x%.0s' {1..60})"; do
+    check_criterion "a pull request titled \"${title:0:30}\" is refused, since main gets its title as commit subject" \
+        '! work pr create --title "$title" --body-file "$WORK/text.md" && grep -q "Conventional Commit" "$WORK/notes" && [ ! -s "$WORK/calls" ]'
+done
+# 65 characters, so that the subject on main stays within 72 with " (#N)"
+for title in "fix(ui): keep the theme" "chore(release)!: drop v1" "docs: a" "feat: $(printf 'x%.0s' {1..59})"; do
+    check_criterion "a pull request titled \"${title:0:30}\" is opened" \
+        'work pr create --title "$title" --body-file "$WORK/text.md" --draft > /dev/null'
+done
 check_criterion "a draft gets no reviewer" \
     'work pr create --title "feat: a" --body-file "$WORK/text.md" --draft > /dev/null && grep -q "^pr create --draft" "$WORK/calls" && ! grep -q "pr edit" "$WORK/calls"'
 REFUSE_REVIEWER=1
@@ -129,6 +156,36 @@ maintainer ""
 check_criterion "and when no maintainer name is set" \
     'work pr create --title "feat: a" --body-file "$WORK/text.md" > /dev/null && grep -q "no maintainer name is set" "$WORK/notes"'
 maintainer mans
+printf '## Summary\n\nA "quoted" text, with $HOME and `code`.\n\n## Not verified\n\n- nothing\n' > "$WORK/long.md"
+check_criterion "a body of several lines arrives whole, with the line that closes its story" \
+    'work pr create --title "feat: a" --body-file "$WORK/long.md" --story 11 > /dev/null &&
+     cmp -s "$WORK/body" <(cat "$WORK/long.md"; printf "\n\nCloses #11\n")'
+: > "$WORK/empty.md"
+printf ' \n\t\r\n\n' > "$WORK/blank.md"
+no_body() { # <body file> <more arguments...>: refused with exit 2, and gh was not run
+    local file="$1" code=0
+    shift
+    work pr create --title "feat: a" --body-file "$file" "$@" || code=$?
+    [ "$code" -eq 2 ] && grep -q "is empty" "$WORK/notes" && [ ! -s "$WORK/calls" ]
+}
+check_criterion "a pull request with an empty body is refused, also with a story" \
+    'no_body "$WORK/empty.md" && no_body "$WORK/empty.md" --story 11 && no_body "$WORK/empty.md" --draft'
+check_criterion "and one with only whitespace" 'no_body "$WORK/blank.md" --story 11'
+check_criterion "a body that can be read only once arrives too" \
+    'work pr create --title "feat: a" --body-file <(echo "Read once.") > /dev/null && [ "$(cat "$WORK/body")" = "Read once." ]'
+no_text() { # <feature or story> <body file>: refused with exit 2, and gh was not run
+    local code=0 more=()
+    [[ "$1" == story ]] && more=(--feature 10)
+    work "$1" create --title "Borrow a book" --body-file "$2" "${more[@]}" || code=$?
+    [ "$code" -eq 2 ] && grep -q "is empty" "$WORK/notes" && [ ! -s "$WORK/calls" ]
+}
+check_criterion "a feature or a story with an empty body is refused" \
+    'no_text feature "$WORK/empty.md" && no_text story "$WORK/empty.md"'
+check_criterion "and one with only whitespace" 'no_text feature "$WORK/blank.md" && no_text story "$WORK/blank.md"'
+check_criterion "a feature body that can be read only once arrives whole" \
+    'work feature create --title "Borrow a book" --body-file <(cat "$WORK/long.md") > /dev/null && cmp -s "$WORK/body" "$WORK/long.md"'
+check_criterion "and a story body" \
+    'work story create --feature 10 --title Search --body-file <(cat "$WORK/long.md") > /dev/null && [[ "$(cat "$WORK/body")" == *"$(cat "$WORK/long.md")"* ]]'
 check_criterion "GitHub's open pull requests are listed" \
     '[ "$(work pr list)" = "$(printf "p1\tready\tOne\np2\tdraft\tTwo")" ]'
 pull() { # <mergeable> <check> [draft state]

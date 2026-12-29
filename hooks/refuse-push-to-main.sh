@@ -25,6 +25,8 @@ start_dir="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null || true)
 
 # shellcheck source=lib/git-push.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git-push.sh"
+# only what the shell runs: not a word in quoted text, a heredoc or a comment
+command="$(command_code "$command")"
 find_git_pushes "$command" "${start_dir:-$PWD}"
 
 # Forbidden: main, master, refs/heads/main, refs/heads/master,

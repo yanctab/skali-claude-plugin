@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The first step of a release: a pull request with the new version. The version
 # is bumped from origin/main in a worktree of its own, so the checkout is left
-# alone. After the merge: just release-tag <version>.
+# alone. After the merge: sync it to GitHub, merge it there, and then
+# just release-tag <version>.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,8 +29,8 @@ title="chore(release): bump version to v$new"
 echo "Bumping $current -> $new"
 
 tree="$(mktemp -d)"
-trap 'git worktree remove --force "$tree"' EXIT
-git worktree add -q --detach "$tree" origin/main
+trap 'git worktree remove --force "$tree"; git branch -qD "$branch"' EXIT
+git worktree add -q --no-track -b "$branch" "$tree" origin/main
 
 jq --arg v "$new" '.version = $v' "$tree/$plugin_json" > "$tree/$plugin_json.tmp"
 mv "$tree/$plugin_json.tmp" "$tree/$plugin_json"
@@ -40,11 +41,11 @@ mv "$tree/$plugin_json.tmp" "$tree/$plugin_json"
 git -C "$tree" add "$plugin_json"
 git -C "$tree" commit -qm "$title"
 git -C "$tree" push -q origin "HEAD:refs/heads/$branch"
-gh pr create --base main --head "$branch" --title "$title" \
-    --body "Version $new. After the merge, set the tag with \`just release-tag $new\`." || {
+echo "Version $new. After the merge, sync it to GitHub, merge it there, and set the tag with \`just release-tag $new\`." > "$tree/.git-release-body"
+(cd "$tree" && bin/skali-work pr create --title "$title" --body-file .git-release-body) || {
     echo "The branch $branch is pushed, but the pull request was not opened: open it by hand."
     exit 1
 }
 
 echo ""
-echo "After the merge: just release-tag $new"
+echo "After the merge: sync it to GitHub, merge it there, and then: just release-tag $new"

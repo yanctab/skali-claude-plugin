@@ -37,6 +37,31 @@ for command in 'git push -u origin feat/x' 'git push' 'gt pr list' 'skali-work p
     'git fetch github' 'cat .github/workflows/ci.yml' 'git log --grep "gh pr"' "cd $WORK/github && gh pr list"; do
     expect 0 gitea "$command"
 done
+# gh run as a command, wherever it sits
+for command in 'env gh pr list' 'command gh pr list' 'x=$(echo a | gh pr list)' 'echo "$(gh pr view 1)"' \
+    'echo `gh pr view 1`' $'git status\ngh pr list' 'true || /usr/local/bin/gh api user' \
+    $'cat > b.md <<\'E\'\ntext\nE\ngh pr create --body-file b.md'; do
+    expect 2 gitea "$command"
+done
+# the text of eval and of a shell's -c is run, also within each other
+for command in 'eval "gh pr list"' "eval 'gh pr list'" 'eval gh pr list' 'bash -c "gh pr list"' "sh -c 'gh pr list'" \
+    'zsh -c "git status && gh pr list"' '/bin/bash -lc "gh api user"' 'env X=1 bash -c "gh pr list"' \
+    'bash -c "echo a; eval \"gh pr list\""' "bash -c 'sh -c \"gh pr list\"'" 'x=$(bash -c "gh pr list")' \
+    $'bash <<\'E\'\ngh pr list\nE' 'timeout 5 bash -c "gh pr list"' 'echo "gh pr list" | bash' 'bash <<< "gh pr list"'; do
+    expect 2 gitea "$command"
+done
+for command in 'bash -c "echo gh"' "eval 'echo \"gh pr list\"'" 'bash -n scripts/gh.sh'; do
+    expect 0 gitea "$command"
+done
+# gh only named, in text that the shell does not run
+for command in 'grep -n "pull request\|gh pr\|--title" skills/sync/SKILL.md' "rg 'gh (pr|issue)' skills" \
+    'skali-work pr create --title "fix: x" --body "a stand-in for gh; gh pr checks | gh run"' \
+    'git push -u origin feat/x && skali-work pr create --title "test: gh" --body "uses gh pr list && gh api"' \
+    "echo 'a; gh pr list'" $'git commit -m "fix: x\n\ngh pr list"' \
+    $'cat > b.md <<\'E\'\nThe selftest stands in for gh:\ngh pr create --title x\nE\nskali-work pr create --title "fix: x" --body-file b.md' \
+    $'python3 - <<EOF\nimport os\ngh pr list\nEOF' $'cat <<-E\n\tgh pr list\n\tE'; do
+    expect 0 gitea "$command"
+done
 expect 2 github "cd $WORK/gitea && gh pr list"
 expect 2 github "git -C $WORK/gitea push github feat/x"
 for folder in github silent; do

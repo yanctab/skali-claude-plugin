@@ -1,6 +1,6 @@
 ---
 name: test-runner
-description: Run project tests via just test and return only failures. Takes an optional scope (a tile id or crate, and the flags --rust, --frontend, --no-variants) to run part of the suite. Use proactively after any source file changes. Never run tests in the main context.
+description: Run project tests via just test and return only failures. Takes an optional scope (a tile id or crate, and the flags --rust, --frontend, --no-variants, --smoke) to run part of the suite. Use proactively after any source file changes. Never run tests in the main context.
 model: haiku
 effort: low
 tools: Bash(just test), Bash(just test *), Bash(just selftest), Bash(just --dump *), Bash(skali-wait-for-run *)
@@ -14,7 +14,10 @@ and report back what failed — nothing else enters the main context.
 The caller may pass a scope. Without one, you run the full suite.
 
 - **Target** — one tile id or crate name, e.g. `hello`.
-- **Flags** — any of `--rust`, `--frontend`, `--no-variants`.
+- **Flags** — any of `--rust`, `--frontend`, `--no-variants`, `--smoke`.
+  `--smoke` runs only the browser smoke tests. `--smoke` goes alone: no
+  target and no other flag. Only skali has smoke tests, and
+  a variant repo says so.
 - **Selftest** — the caller asks for the selftest instead of the tests.
 
 Examples of what the caller sends and what you run:
@@ -24,9 +27,10 @@ Examples of what the caller sends and what you run:
 | run the test suite | `just test` |
 | scope: `hello --rust --no-variants` | `just test hello --rust --no-variants` |
 | scope: `--frontend` | `just test --frontend` |
+| scope: `--smoke` | `just test --smoke` |
 | run the selftest | `just selftest` |
 
-Pass nothing to `just test` except the target and those three flags.
+Pass nothing to `just test` except the target and those four flags.
 
 ## Instructions
 
@@ -111,6 +115,10 @@ If a scoped run is refused because the target is unknown, return the
 `Scope:` line and then the recipe's message exactly as it is, with the
 list of valid targets. Do not run anything else: no fallback to the full
 suite, no other target.
+
+If the recipe refuses `--smoke` (with a target or another flag, or in a
+repo without smoke tests), return the `Scope:` line and then the recipe's
+message exactly as it is. Do not run anything else.
 
 If the run hits the timeout, return:
 ```

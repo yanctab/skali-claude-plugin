@@ -54,6 +54,12 @@ check_criterion "test-runner: tools allow 'just --dump' to check the recipe" \
 check_criterion "test-runner: documents the three scope flags" \
     "grep -qF -- '--rust' '$RUNNER' && grep -qF -- '--frontend' '$RUNNER' && grep -qF -- '--no-variants' '$RUNNER'"
 
+check_criterion "test-runner: lists --smoke with the other flags, in the description too" \
+    "grep '^- [*][*]Flags[*][*]' '$RUNNER' | grep -qF -- '--smoke' && get_frontmatter '$RUNNER' | grep '^description:' | grep -qF -- '--smoke'"
+
+check_criterion "test-runner: says that --smoke goes alone and that only skali has smoke tests" \
+    "grep -q -- '.--smoke. goes alone' '$RUNNER' && grep -q 'Only skali has smoke tests' '$RUNNER' && grep -q 'a variant repo says so' '$RUNNER'"
+
 check_criterion "test-runner: checks the test recipe's parameters before a scoped run" \
     "grep -qF 'just --dump --dump-format json' '$RUNNER' && grep -qF 'recipes.test.parameters' '$RUNNER'"
 
@@ -94,6 +100,9 @@ check_criterion "issue-runner: Step 4 says how to find the target" \
 
 check_criterion "issue-runner: Step 4 documents --rust, --frontend and --no-variants" \
     "echo \"$STEP4\" | grep -qF -- '--rust' && echo \"$STEP4\" | grep -qF -- '--frontend' && echo \"$STEP4\" | grep -qF -- '--no-variants'"
+
+check_criterion "issue-runner: Step 4 names --smoke, that it goes alone and that only skali has smoke tests" \
+    "echo \"$STEP4\" | grep -q -- '.--smoke. goes alone' && echo \"$STEP4\" | grep -q 'Only skali has smoke tests' && echo \"$STEP4\" | grep -q 'a variant repo says so'"
 
 check_criterion "issue-runner: Step 4 names what keeps the variants in the run" \
     "echo \"$STEP4\" | grep -qF 'variants/' && echo \"$STEP4\" | grep -qF 'skali.just' && echo \"$STEP4\" | grep -qF 'scripts/' && echo \"$STEP4\" | grep -q 'migrations'"
@@ -143,6 +152,9 @@ check_criterion "lint-checker: reports a timeout instead of looping" \
 
 check_criterion "README: shows a scoped test-runner call" \
     "grep -qF 'just test hello --rust --no-variants' README.md"
+
+check_criterion "README: shows the smoke test run" \
+    "grep -qF 'just test --smoke' README.md"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

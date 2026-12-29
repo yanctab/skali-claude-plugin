@@ -1,8 +1,10 @@
 name: CI
 
+# The work is on Gitea. just sync in skali-factory puts it on this branch, for a
+# pull request.
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [candidate]
 
 # the job only reads
 permissions:

@@ -38,6 +38,10 @@ check_criterion "without CI it runs the check after each push" \
     "says 'When a draft is open, and after each push to it, run \`skali-work pr check <url>\`'"
 check_criterion "it writes no result of its own" "says 'Never write such a result in another way.'"
 check_criterion "it takes up a story that failed its test" "says '**A story that failed its test** comes back to you'"
+check_criterion "a job is not finished while its pull request is open" \
+    "says 'A job is not finished while its pull request is open'"
+check_criterion "one job per worktree" \
+    "says 'One job per worktree'"
 check_criterion "a refused command is not reworded" \
     "says 'Never write the command another way so that the hook misses it'"
 check_criterion "a force push is only to its own branch, with a lease" \

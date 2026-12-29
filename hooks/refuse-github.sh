@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # refuse-github.sh
 # In a repo that says {"service": "gitea"} in .skali.json, refuses gh and a
-# git push to GitHub: there, GitHub is only for releases, and the developer
-# makes those. Repos that say something else, or nothing, are left alone.
+# git push to GitHub: there, work gets to GitHub with `just sync` in
+# skali-factory, see guard-sync.sh. Repos that say something else, or nothing, are left alone.
 # Silent on allow. Writes the reason to stderr and exits 2 on deny.
 #
 # Hook event: PreToolUse
@@ -19,6 +19,11 @@ start_dir="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2> /dev/null || true
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git-push.sh"
 # shellcheck source=lib/repo-service.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repo-service.sh"
+# shellcheck source=lib/command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/command-code.sh"
+
+# only what the shell runs: not a word in quoted text, a heredoc or a comment
+command="$(command_code "$command")"
 
 find_program_dirs gh "$command" "${start_dir:-$PWD}"
 for dir in "${PROGRAM_DIRS[@]+"${PROGRAM_DIRS[@]}"}"; do
@@ -60,7 +65,7 @@ for i in "${!GIT_PUSH_ARGS[@]}"; do
     dir="${GIT_PUSH_DIRS[$i]}"
     [[ "$(repo_service "$dir")" == gitea ]] || continue
     if is_github_address "$(push_address "$dir" "${GIT_PUSH_ARGS[$i]}")"; then
-        echo "Refused: this repo is on Gitea (.skali.json), and this push goes to GitHub. A push there is a release, which the developer makes. Push to origin." >&2
+        echo "Refused: this repo is on Gitea (.skali.json), and this push goes to GitHub. Push to origin. The orchestrating session brings main to GitHub, with skali:sync." >&2
         exit 2
     fi
 done

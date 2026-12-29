@@ -40,6 +40,13 @@ those with the status `to-test`. Test them in the order they build on each
 other, and read each with `skali-work story view <number>`, and its pull
 request with `skali-work pr view <url>`.
 
+A story with the type `test` is a manual test, and is yours too when its
+status is `open`, its `waits_for` is empty and it is not `by_hand`: that one
+is for the developer. Take it with `skali-work story start <number>`. It has no
+pull request: its acceptance criteria are the checks. Report it as in step 4;
+where that says to leave a story in "To test", first move it there with
+`skali-work story move <number> to-test`.
+
 If nothing in it can be seen or run, say so and stop.
 
 In the test environment, use the running skali at its address: you need

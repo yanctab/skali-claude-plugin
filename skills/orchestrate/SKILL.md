@@ -63,7 +63,8 @@ belongs to before you name it.
 - On Gitea a PRD can have slices for several repos. Give each session the
   slices with the `repo` that it has a clone of; it cannot start the others.
 - Only a slice with the status `open` and an empty `waits_for` can be
-  started. One with `by_hand` is for the developer.
+  started. One with `by_hand` is for the developer. One with the type
+  `test` is a manual test: give it to a tester, never to a worker.
 - Compare the `## Files` sections of the slices that would run at the
   same time. Two PRDs that change the same files go after each other, or
   to the same session.
@@ -91,7 +92,13 @@ After the developer's yes, send each session one message:
 - Ask it to tell you when a pull request is open, when it is merged, when
   it is stuck, and when its PRD has no ready slice left.
 
-A session that already works on something finishes that first.
+A session that already works on something finishes that first. Its work
+is not finished while one of its pull requests is open: a draft that waits
+for CI, a tester or an answer can still need a fix. Give it no new work
+until that pull request is merged or closed. A fix goes to the session that
+wrote the code, in its own worktree: ask that session first whether its
+worktree is free. Work that cannot wait goes to a session that is free, or
+it waits.
 
 Pass on only what the developer approved: a PRD or an issue for a session. For
 anything else that needs a yes, such as a merge or a deletion, the
@@ -120,10 +127,11 @@ cover and a session can test. What only a person can check goes to the
 developer. Send one PRD at a time, the one that others wait for first. A
 fault found there becomes a new issue or a fix pull request: send it to the
 session that wrote the code, and ask the developer before an issue is
-filed. A single issue outside a PRD gets no round of its own: it is looked
-at in the next round, or when the developer asks. A version goes to
-production only after a tester has tried it. The tester works on no PRD of
-its own.
+filed. A fault found in a draft goes back the same way, by the rule in step
+3: to the session that wrote the code, in its own worktree. A single issue
+outside a PRD gets no round of its own: it is looked at in the next round,
+or when the developer asks. A version goes to production only after a
+tester has tried it. The tester works on no PRD of its own.
 
 On Gitea a merged story waits in "To test" on the board. The tester closes
 each one that works, and sends one that does not back to "Todo" with a
@@ -160,6 +168,8 @@ the merge. When you hear of a fault in one that is ready, turn it back with
 
 - A PRD whose slices are all closed can be closed after the tester's
   round, when its faults are fixed or have an issue: ask the developer.
+  On Gitea, its work then goes to GitHub: load `skali:sync` with the PRD. You
+  open the pull request there, and the developer merges it. It is no release.
 - A PRD with only a check by hand left: suggest moving that check to the
   PRD for checks by hand, if the repo has one, and closing the PRD.
 - When ready work runs out, suggest what to plan next:

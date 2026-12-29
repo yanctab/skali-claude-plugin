@@ -58,16 +58,28 @@ expect "a feature has an address in the plan" "$base/club/plan/milestone/1" "$fe
 expect "it is a feature, by its address and by F1" "feature	Borrow a book|feature	Borrow a book" \
     "$(work kind "$feature")|$(work kind F1)"
 expect "its text is kept" "$(cat "$text")" "$(work feature view F1 | sed '1,/^--$/d')"
+expect "in a file of the plan" "$(cat "$text")" \
+    "$(agent_api GET /repos/club/plan/contents/features/F1.md | jq -r '.content | @base64d')"
+expect "that the feature links to" "The PRD: [features/F1.md]($base/club/plan/src/branch/main/features/F1.md)" \
+    "$(agent_api GET /repos/club/plan/milestones/1 | jq -r .description)"
+sha=$(agent_api GET /repos/club/plan/contents/features/F1.md | jq -r .sha)
+agent_api PUT /repos/club/plan/contents/features/F1.md \
+    "$(jq -n --arg sha "$sha" '{sha: $sha, message: "docs(plan): change F1", branch: "main", content: ("Changed\n" | @base64)}')" > /dev/null
+expect "a change of the file is what is read, and it has a history" "Changed 2" \
+    "$(work feature view F1 | tail -n 1) $(agent_api GET '/repos/club/plan/commits?path=features/F1.md' | jq length)"
 
 printf '## What to build\n\nOne.\n\n## Acceptance criteria\n\n- [ ] It works\n' > "$text"
 one=$(work story create --feature "$feature" --title "Search" --body-file "$text")
 two=$(work story create --feature F1 --title "Reserve" --body-file "$text" --blocked-by 1)
 printf '\nType: HITL\n' >> "$text"
-three=$(work story create --feature F1 --title "Judge the look" --body-file "$text" --blocked-by "$one" --blocked-by "$two")
+three=$(work story create --feature F1 --title "Judge the look" --type test --body-file "$text" --blocked-by "$one" --blocked-by "$two")
 expect "a story has an address in the plan" "$base/club/plan/issues/1" "$one"
 expect "a new story is in Todo" Todo "$(place 1)"
 expect "it says which repo it changes: the one it was made in" "app app" \
     "$(work story view 1 | sed -n 's/^repo:\t//p') $(stories '.[0].repo' | tr -d '"')"
+expect "it is a story, a bug or a test" "story story [\"story\",\"story\",\"test\"]" \
+    "$(work story view 1 | sed -n 's/^type:\t//p') $(work story view 2 | sed -n 's/^type:\t//p') $(stories 'map(.type)')"
+expect "and nothing else" refused "$(result work story create --feature F1 --title x --type idea --body-file "$text")"
 expect "the stories know what comes first" '[[1,"open",[],false],[2,"open",[1],false],[3,"open",[1,2],true]]' \
     "$(stories 'map([.number, .status, .waits_for, .by_hand])')"
 expect "a story shows its feature and what blocks it" "F1 Borrow a book|#1 Search (open)" \
@@ -83,11 +95,16 @@ echo search > search.md
 git add search.md
 git commit --quiet -m "feat: search"
 git push --quiet -u origin feat/search 2> /dev/null
-echo "Adds the search." > "$text"
+printf '## Summary\n\nAdds the search, with `code` and $HOME.\n\n## Not verified\n\n- nothing\n' > "$text"
 pr=$(work pr create --title "feat: search" --body-file "$text" --story "$one" 2> "$XDG_CONFIG_HOME/notes")
 expect "the pull request is in the code repo" "$base/club/app/pulls/1" "$pr"
 expect "the owner is asked for a review" "owner" \
     "$(agent_api GET /repos/club/app/pulls/1 | jq -r '.requested_reviewers | map(.login) | join(",")')$(cat "$XDG_CONFIG_HOME/notes")"
+expect "its body arrives whole, with the line that names its story" \
+    "$(cat "$text")"$'\n\n\n'"For club/plan#1" "$(work pr view "$pr" | jq -r .body)"
+: > "$XDG_CONFIG_HOME/empty"
+expect "an empty body is refused" "the body file is empty" \
+    "$(work pr create --title "feat: search" --body-file "$XDG_CONFIG_HOME/empty" --story "$one" 2>&1 | grep -o 'the body file is empty')"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
 expect "it is open" OPEN "$(work pr state "$pr")"
 expect "a story does not move before the merge" refused "$(result work pr merged "$pr")"
@@ -181,10 +198,15 @@ away=$(work story create --feature F1 --title "Elsewhere" --body-file "$text" --
 expect "a story can be for another repo" '["other",false]' "$(stories '.[] | select(.title == "Elsewhere") | [.repo, .here]')"
 expect "it cannot be started here" "refused Todo" "$(result work story start "$away") $(place "${away##*/}")"
 expect "one label for each repo" "repo/app,repo/other" \
-    "$(agent_api GET /repos/club/plan/labels | jq -r 'map(.name) | sort | join(",")')"
+    "$(agent_api GET /repos/club/plan/labels | jq -r 'map(.name | select(startswith("repo/"))) | sort | join(",")')"
 agent_api PATCH "/repos/club/plan/issues/${away##*/}" '{"state":"closed"}' > /dev/null
 
 # --- the tester ---
+manual=$(work story create --feature F1 --title "Try it on a phone" --type test --body-file "$text")
+work story start "$manual"
+expect "a manual test is taken, and passes without a pull request" "In progress done Done closed" \
+    "$(place "${manual##*/}") $(result work story pass "$manual") $(place "${manual##*/}") $(work story view "$manual" | sed -n 's/^state:\t//p')"
+expect "a story in progress that is no manual test cannot pass" refused "$(work story move 1 in-progress; result work story pass 1)"
 work story move 1 to-test
 echo "Steps: search for nothing. It stops." > "$text"
 expect "a story that is not to be tested cannot pass" refused "$(result work story pass 2)"
@@ -208,14 +230,17 @@ for n in 1 2 3; do
 done
 expect "long stories can be listed" 3 "$(stories 'map(select(.title | startswith("Long"))) | length')"
 work feature create --title "A | pipe" --body-file "$text" > /dev/null
+# as it was before the texts were files
+agent_api PATCH /repos/club/plan/milestones/2 '{"description":"In the milestone"}' > /dev/null
+expect "a feature with its text in the milestone can be read" "In the milestone" "$(work feature view F2 | tail -n 1)"
 list=$(work feature list)
 expect "the list counts the features" "2 open PRD(s) in club" "$(head -n 1 <<< "$list")"
 listed() { # <part of a row>
     grep -qF -- "$1" <<< "$list" && echo "listed"
 }
 expect "each with its address" listed "$(listed "| [F1]($feature) |")"
-expect "with their stories" listed "$(listed '| Borrow a book | 3 of 7 | 4 todo |')"
-expect "a feature without stories" listed "$(listed '| A \| pipe | no slices | none |')"
+expect "with their stories, and the repos of all of them, done or not" listed "$(listed '| Borrow a book | app, other | 4 of 8 | 4 todo |')"
+expect "a feature without stories" listed "$(listed '| A \| pipe | – | no slices | none |')"
 expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
 [[ $errors -eq 0 ]] || exit 1

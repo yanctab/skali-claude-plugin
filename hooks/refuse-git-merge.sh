@@ -17,10 +17,16 @@ payload="$(cat)"
 # Extract tool_input.command; empty string if absent
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')"
 
-# Match `git merge` as a whole token: not git merge-base, git merge-tree, etc.
-# Regex: preceded by start-of-string or whitespace/semicolon/pipe/ampersand,
-#        then `git` whitespace `merge`, then end-of-string or whitespace.
-if ! printf '%s' "$command" | grep -qE '(^|[[:space:];&|])git[[:space:]]+merge([[:space:]]|$)'; then
+[[ "$command" == *merge* ]] || exit 0
+
+# shellcheck source=lib/command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/command-code.sh"
+
+# `git merge` run by the shell, as a whole word: not git merge-base and the
+# like, and not the words in quoted text, a heredoc or a comment. git's own
+# options may come before it, with their values: git -C <folder> merge
+git_merge='git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+merge'
+if [[ -z "$(runs_of "$command" "$git_merge")" ]]; then
     exit 0
 fi
 

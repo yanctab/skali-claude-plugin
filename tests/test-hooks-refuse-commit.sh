@@ -121,6 +121,16 @@ refused "git -C main, from a feature branch" "$TREE" "git -C $REPO commit -m x"
 refused "cd to main first" "$TREE" "cd $REPO && git commit -m x"
 refused "a commit after another command" "$REPO" "git add -A && git commit -m x"
 refused "a commit with git options" "$REPO" "git -c user.name=t commit -m x"
+refused "a commit inside \$( )" "$REPO" 'x=$(git commit -m x)'
+refused "a commit inside backquotes" "$REPO" 'echo `git commit -m x`'
+refused "a commit given to eval" "$REPO" 'eval "git commit -m x"'
+refused "a commit given to bash -c" "$REPO" 'bash -c "git add -A && git commit -m x"'
+refused "a commit behind if" "$REPO" 'if git commit -m x; then echo; fi'
+refused "a commit piped into a shell" "$REPO" 'echo "git commit -m x" | bash'
+refused "a commit given to a shell as a here-string" "$REPO" 'bash <<< "git commit -m x"'
+allowed "a heredoc that names a commit" "$REPO" $'cat > t.sh <<E\ngit commit -m x\nE'
+allowed "a quoted string that names a commit" "$REPO" 'echo "a && git commit -m x"'
+allowed "a body that names a commit" "$REPO" 'skali-work pr create --title x --body "no; git commit on main"'
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

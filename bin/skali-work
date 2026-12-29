@@ -9,12 +9,15 @@
 #   skali-work feature view <ref>
 #   skali-work feature stories <ref>           JSON, see below
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]... [--repo <name>]
+#                           [--type story|bug|test]
 #   skali-work story view <ref>
 #   skali-work story start <ref>               refused when somebody works on it, or for another repo
 #   skali-work story move <ref> todo|in-progress|to-test|done
 #   skali-work story pass <ref> [--body-file <f>]   tested and good: closes it
 #   skali-work story fail <ref> --body-file <f>     back to "Todo", with what went wrong
 #   skali-work pr create --title <t> --body-file <f> [--story <ref>] [--draft]
+#                                              <t> is a Conventional Commit subject,
+#                                              and <f> is not empty
 #   skali-work pr list                         the open ones: URL, "draft" or "ready", title
 #   skali-work pr view <url>                   JSON, see below
 #   skali-work pr diff <url>
@@ -34,9 +37,11 @@
 # is an issue that names it under "## Parent". A <ref> is a number or a URL.
 # On Gitea, both are in the repo "plan" of the same organisation: a feature
 # is a milestone (<ref>: its URL or F3) and a story an issue (its URL or 12).
+# The text of a feature is the file features/F3.md there, which has a history;
+# the milestone links to it.
 #
 # "feature stories" prints a list of
-#   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here}
+#   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here, type}
 #   status      open, working, review (an open pull request), to-test, done
 #   by_hand     a person has to do it
 #   blocked_by  the numbers of the stories that come first
@@ -44,10 +49,17 @@
 #   pr          the URL of the open pull request, or null
 #   repo        the repo that the story changes, or null when it does not say
 #   here        whether that is this one; true when it does not say
+#   type        story, bug or test, or null when it does not say
 #
 # On Gitea one plan covers every repo of the project, so a story carries a
 # label with the name of its repo, such as repo/app. It gets that of the repo
 # you are in, or the one of --repo.
+#
+# A second label says what a story is: type/story for something new or changed,
+# type/bug for a fault, type/test for a manual test of finished work, which a
+# person or a test session runs. Automated tests belong to the story they test.
+# --type picks it, "story" by default. `just project` in skali-factory makes these labels. On
+# GitHub the type is not kept.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 #   checks      passed, failed, running, none, or outdated: main has changed since
@@ -104,7 +116,10 @@ find_service() {
     # the login that `just dev` of skali-factory makes for the agents
     export GITEA_CLI_CONFIG_DIR="${GITEA_CLI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/skali-factory/gt}"
     export GITEA_CLI_NO_UPDATE_NOTIFIER=1
-    gt --version 2> /dev/null | grep -q '^https://gitea.com/gitea/cli/' ||
+    # read all of it first: grep -q stops at the match, gt can then die of
+    # SIGPIPE, and pipefail would call it missing
+    local version
+    version="$(gt --version 2> /dev/null)" && grep -q '^https://gitea.com/gitea/cli/' <<< "$version" ||
         fail "origin is on Gitea, but gt, its CLI, is missing: run just setup in skali-factory"
     # an address for git over SSH does not say where the API is; gt then
     # takes the Gitea it is logged in to
@@ -114,13 +129,13 @@ find_service() {
 
 # --- arguments ---------------------------------------------------------------
 
-title="" body_file="" feature="" story="" story_repo="" draft=false
+title="" body_file="" body_copy="" feature="" story="" story_repo="" type=story draft=false
 blockers=()
 read_options() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --draft) draft=true; shift; continue ;;
-            --title | --body-file | --feature | --story | --blocked-by | --repo) ;;
+            --title | --body-file | --feature | --story | --blocked-by | --repo | --type) ;;
             *) fail "unknown argument: $1" 2 ;;
         esac
         [[ $# -ge 2 && -n "$2" ]] || fail "$1 needs a value" 2
@@ -131,11 +146,49 @@ read_options() {
             --story) story="$2" ;;
             --blocked-by) blockers+=("$2") ;;
             --repo) story_repo="$2" ;;
+            --type)
+                [[ "$2" =~ ^(story|bug|test)$ ]] || fail "--type is story, bug or test, not $2" 2
+                type="$2"
+                ;;
         esac
         shift 2
     done
     [[ -n "$title" ]] || fail "--title is missing" 2
     [[ -r "$body_file" ]] || fail "--body-file is missing, or the file cannot be read" 2
+}
+
+# A pull request is squash-merged, and its title becomes the commit subject
+# on main: a Conventional Commit, as the repos' CLAUDE.md asks.
+check_pr_title() {
+    local re='^(feat|fix|docs|chore|refactor|test|ci)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]'
+    [[ "$title" =~ $re && ${#title} -le 65 ]] && return 0
+    fail "not a Conventional Commit title: $title
+A pull request's title becomes its commit on main: <type>(<scope>): <summary>, in the imperative, at most 65 characters so that the subject with ' (#N)' stays within 72, with the type feat, fix, docs, chore, refactor, test or ci. Nothing was done." 2
+}
+
+# Copies the body of a pull request to <file>. An empty one is refused: it
+# would open without what it was to say, and only the line that links its
+# story is added. The file is read once, so that a pipe works too.
+copy_pr_body() { # <file>
+    cat "$body_file" > "$1"
+    grep -q '[^[:space:]]' "$1" || fail "the body file is empty: $body_file
+A pull request is not opened without its description. Write the body to the file, then run this again. Nothing was done." 2
+}
+
+# Puts the body of a feature or a story in a copy of its own, and refuses an
+# empty one, as copy_pr_body does. The file is read once, so that a pipe
+# works too.
+require_body() {
+    local copy
+    copy="$(mktemp)"
+    cat "$body_file" > "$copy"
+    if ! grep -q '[^[:space:]]' "$copy"; then
+        rm -f "$copy"
+        fail "the body file is empty: $body_file
+A feature or a story is not filed without its text. Write the body to the file, then run this again. Nothing was done." 2
+    fi
+    body_file="$copy" body_copy="$copy"
+    trap 'rm -f "$body_copy"' EXIT
 }
 
 # Prints the number in <ref>.
@@ -188,7 +241,7 @@ github_story_create() {
     parent="$(issue_number "$feature")"
     text="$(mktemp)"
     # shellcheck disable=SC2064
-    trap "rm -f '$text'" EXIT
+    trap "rm -f '$text' '$body_copy'" EXIT
     {
         printf '## Parent\n\n#%s\n\n' "$parent"
         cat "$body_file"
@@ -226,15 +279,15 @@ github_stories() {
                status: (if .state != "OPEN" then "done" elif $pr then "review" else "open" end),
                by_hand: (.body | by_hand),
                blocked_by, waits_for: [.blocked_by[] | select(IN($unfinished[]))], pr: $pr,
-               repo: null, here: true})'
+               repo: null, here: true, type: null})'
 }
 
 github_pr_create() {
     local text url
     text="$(mktemp)"
     # shellcheck disable=SC2064
-    trap "rm -f '$text'" EXIT
-    cat "$body_file" > "$text"
+    trap "rm -f '$text' '$body_copy'" EXIT
+    copy_pr_body "$text"
     [[ -z "$story" ]] || printf '\n\nCloses #%s\n' "$(issue_number "$story")" >> "$text"
     if $draft; then
         gh pr create --draft --title "$title" --body-file "$text"
@@ -272,6 +325,35 @@ post() { # <method> <path> <json>
 }
 pages() { # <path>: every page of a list, as one list
     gt api "$1" --paginate --slurp | jq 'add // []'
+}
+
+gitea_feature_create() {
+    local number file address
+    address="$(gt api "repos/$plan" --jq .html_url)"
+    # with its text at first, so that nothing is lost when a later step fails
+    number="$(post POST "repos/$plan/milestones" "$(jq -n --arg title "${title#PRD: }" --rawfile body "$body_file" \
+        '{title: $title, description: $body}')" | jq .id)"
+    file="features/F$number.md"
+    post POST "repos/$plan/contents/$file" "$(jq -n --arg message "docs(plan): add F$number, ${title#PRD: }" \
+        --rawfile body "$body_file" '{message: $message, content: ($body | @base64), branch: "main"}')" > /dev/null
+    post PATCH "repos/$plan/milestones/$number" "$(jq -n --arg file "$file" --arg address "$address/src/branch/main/$file" \
+        '{description: "The PRD: [\($file)](\($address))"}')" > /dev/null
+    echo "$address/milestone/$number"
+}
+
+gitea_feature_view() { # <ref>
+    local number feature file text
+    number="$(milestone_number "$1")"
+    feature="$(gt api "repos/$plan/milestones/$number")"
+    file="features/F$number.md"
+    # one without the link has its text in the milestone
+    if [[ "$(jq -r .description <<< "$feature")" == *"[$file]("* ]]; then
+        text="$(gt api "repos/$plan/contents/$file" --jq '.content | @base64d')" || fail "the text of F$number, $file, could not be read"
+    else
+        text="$(jq -r .description <<< "$feature")"
+    fi
+    jq -r '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--"' <<< "$feature"
+    printf '%s\n' "$text"
 }
 
 # Sets board, and columns: {"todo": 1, ...}
@@ -314,11 +396,12 @@ repo_label() { # <name of the repo>
         '{name: $name, color: "#1f6feb", exclusive: true, description: "Stories that change this repo"}')" | jq .id)"
     echo "$id"
 }
-# jq: the repo that a story changes, or null
-jq_repo='def repo: [.labels[]?.name | select(startswith("repo/")) | ltrimstr("repo/")][0];'
+# jq: the repo that a story changes and what it is, or null
+jq_repo='def repo: [.labels[]?.name | select(startswith("repo/")) | ltrimstr("repo/")][0];
+    def kind: [.labels[]?.name | select(startswith("type/")) | ltrimstr("type/")][0];'
 
 gitea_story_create() {
-    local milestone issue number blocker labels="[]"
+    local milestone issue number blocker labels="[]" type_label
     milestone="$(milestone_number "$feature")"
     find_board
     # the plan itself has no code
@@ -327,6 +410,10 @@ gitea_story_create() {
         [[ "$story_repo" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not the name of a repo: $story_repo" 2
         labels="[$(repo_label "$story_repo")]"
     fi
+    type_label="$(pages "repos/$plan/labels" | jq --arg name "type/$type" 'map(select(.name == $name) | .id)[:1]')"
+    [[ "$type_label" != "[]" ]] ||
+        echo "The plan has no label type/$type, so the story is filed without. Run just project ${plan%%/*} in skali-factory." >&2
+    labels="$(jq -c --argjson type "$type_label" '. + $type' <<< "$labels")"
     for blocker in "${blockers[@]+"${blockers[@]}"}"; do
         issue_number "$blocker" > /dev/null
     done
@@ -351,7 +438,7 @@ gitea_story_view() {
     jq -r --argjson blocked "$blocked" "$jq_repo"'
         "title:\t\(.title)", "number:\t\(.number)", "url:\t\(.html_url)", "state:\t\(.state)",
         "feature:\t\(if .milestone then "F\(.milestone.id) \(.milestone.title)" else "none" end)",
-        "repo:\t\(repo // "not said")",
+        "repo:\t\(repo // "not said")", "type:\t\(kind // "not said")",
         "blocked by:\t\(if $blocked == [] then "none" else ($blocked | map("#\(.number) \(.title) (\(.state))") | join(", ")) end)",
         "--", .body' <<< "$issue"
     pages "repos/$plan/issues/$number/comments" | jq -r '.[] | "--", "\(.user.login) wrote:", .body'
@@ -396,7 +483,7 @@ gitea_stories() {
                 by_hand: ($i.body | by_hand),
                 blocked_by: ($b | map(.number)),
                 waits_for: ($b | map(.number | select($merged[tostring] | not))),
-                pr: $pr, repo: $of, here: ($of == null or $of == $this)}]' <<< "$result")"
+                pr: $pr, repo: $of, here: ($of == null or $of == $this), type: ($i | kind)}]' <<< "$result")"
     done < <(jq -c '.[]' <<< "$issues")
     echo "$result"
 }
@@ -420,8 +507,8 @@ gitea_pr_create() {
     local text number url body_flags=()
     text="$(mktemp)"
     # shellcheck disable=SC2064
-    trap "rm -f '$text'" EXIT
-    cat "$body_file" > "$text"
+    trap "rm -f '$text' '$body_copy'" EXIT
+    copy_pr_body "$text"
     if [[ -n "$story" ]]; then
         number="$(issue_number "$story")"
         printf '\n\nFor %s#%s\n' "$plan" "$number" >> "$text"
@@ -483,8 +570,12 @@ write_check() { # <state> <words>
 }
 end_check() { # also when it is stopped half-way
     [[ -z "$check_running" ]] || write_check error stopped || true
-    git worktree remove --force "$check_folder/repo" 2> /dev/null || true
-    rm -rf "$check_folder"
+    if [[ -n "$check_folder" ]]; then
+        git worktree remove --force "$check_folder/repo" 2> /dev/null || true
+        rm -rf "$check_folder"
+    fi
+    git update-ref -d refs/skali-check/main || true
+    git update-ref -d refs/skali-check/pull || true
 }
 gitea_pr_check() { # <url>
     local pull step log
@@ -495,12 +586,17 @@ gitea_pr_check() { # <url>
     # one at a time: tests can share ports and databases
     exec 9> "$(git rev-parse --git-common-dir)/skali-check.lock"
     flock 9
-    git fetch --quiet origin main
-    check_main="$(git rev-parse FETCH_HEAD)"
-    git fetch --quiet origin "refs/pull/${1##*/}/head"
-    check_commit="$(git rev-parse FETCH_HEAD)"
-    check_folder="$(mktemp -d)" check_running=yes
+    check_folder="" check_running=""
     trap end_check EXIT
+    # refs of its own, not FETCH_HEAD: any other fetch in this folder writes that
+    git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" \
+        "+refs/pull/${1##*/}/head:refs/skali-check/pull"
+    check_main="$(git rev-parse refs/skali-check/main)"
+    check_commit="$(git rev-parse refs/skali-check/pull)"
+    # a pass would say that main was tested, without the pull request's work
+    [[ "$check_main" != "$check_commit" ]] ||
+        fail "main and the commit of $1 are both $check_main: nothing was checked"
+    check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
     if ! git -C "$check_folder/repo" merge --quiet --squash "$check_commit" > "$check_folder/log" 2>&1; then
@@ -553,19 +649,22 @@ gitea_feature_list() {
     features="$(pages "repos/$plan/milestones?state=open")"
     find_board
     here="$(places)"
-    # without the texts: together they are too long for an argument
-    issues="$(pages "repos/$plan/issues?state=open&type=issues&limit=50" | jq 'map({number, milestone: {id: .milestone.id}})')"
-    jq -r --arg owner "${plan%%/*}" --arg address "$address" --argjson issues "$issues" --argjson here "$here" '
-        ($issues | map({feature: .milestone.id, place: ($here[.number | tostring] // "todo")})) as $stories
+    # the closed ones too: a feature changes their repos as well
+    issues="$(pages "repos/$plan/issues?state=all&type=issues&limit=50")"
+    # as a file: the texts together are too long for an argument
+    jq -r --arg owner "${plan%%/*}" --arg address "$address" --slurpfile issues <(echo "$issues") --argjson here "$here" "$jq_repo"'
+        ($issues[0] | map({feature: .milestone.id, repo: repo, open: (.state == "open"),
+            place: ($here[.number | tostring] // "todo")})) as $stories
         | if . == [] then "No open PRDs in \($owner)." else
         "\(length) open PRD(s) in \($owner)", "",
-        "| PRD | Title | Slices done | Open slices | Updated |", "|---|---|---|---|---|",
+        "| PRD | Title | Repos | Slices done | Open slices | Updated |", "|---|---|---|---|---|---|",
         (sort_by(.updated_at) | reverse | .[] | .id as $f
             | "| [F\($f)](\($address)/\($f)) | \(.title | gsub("\\|"; "\\|")) | "
+              + ([$stories[] | select(.feature == $f) | .repo // empty] | unique | if . == [] then "–" else join(", ") end) + " | "
               + (if .open_issues + .closed_issues == 0 then "no slices"
                  else "\(.closed_issues) of \(.open_issues + .closed_issues)" end) + " | "
               + ([("to-test", "in-progress", "todo", "done") as $place
-                    | ($stories | map(select(.feature == $f and .place == $place)) | length)
+                    | ($stories | map(select(.open and .feature == $f and .place == $place)) | length)
                     | select(. > 0) | "\(.) \($place)"] | if . == [] then "none" else join(", ") end)
               + " | \(.updated_at[:10]) |") end' <<< "$features"
 }
@@ -578,7 +677,8 @@ to_be_tested() { # <ref>
     [[ "$(jq -r .state <<< "$issue")" == open ]] || fail "story $number is closed" 3
     find_board
     place="$(places | jq -r --arg n "$number" '.[$n] // "todo"')"
-    [[ "$place" == to-test ]] || fail "story $number is not to be tested: it is in '$place' on the board" 3
+    # no pull request moves a manual test to "To test"
+    [[ "$place" == to-test || ("$place" == in-progress && "$(jq -r "$jq_repo kind" <<< "$issue")" == test) ]] || fail "story $number is not to be tested: it is in '$place' on the board" 3
 }
 say() { # <issue number> <file>
     post POST "repos/$plan/issues/$1/comments" "$(jq -n --rawfile body "$2" '{body: $body}')" > /dev/null
@@ -651,18 +751,17 @@ case "$service $command" in
 
     "github feature create")
         read_options "$@"
+        require_body
         github_create "PRD: ${title#PRD: }" "$body_file"
         ;;
     "gitea feature create")
         read_options "$@"
-        number="$(post POST "repos/$plan/milestones" "$(jq -n --arg title "${title#PRD: }" --rawfile body "$body_file" \
-            '{title: $title, description: $body}')" | jq .id)"
-        gt api "repos/$plan" --jq ".html_url + \"/milestone/$number\""
+        require_body
+        gitea_feature_create
         ;;
     "github feature view" | "github story view") gh issue view "$1" --comments ;;
     "gitea feature view")
-        gt api "repos/$plan/milestones/$(milestone_number "$1")" \
-            --jq '"title:\t\(.title)\nnumber:\tF\(.id)\nstate:\t\(.state)\nstories:\t\(.open_issues) open, \(.closed_issues) closed\n--\n\(.description)"'
+        gitea_feature_view "$1"
         ;;
     "github feature list") "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/list-prds.sh" ;;
     "gitea feature list") gitea_feature_list ;;
@@ -671,6 +770,7 @@ case "$service $command" in
     *" story create")
         read_options "$@"
         [[ -n "$feature" ]] || fail "--feature is missing" 2
+        require_body
         "${service}_story_create"
         ;;
     "gitea story view") gitea_story_view "$1" ;;
@@ -712,7 +812,7 @@ case "$service $command" in
     *" pr ready") pr_ready "$1" ;;
     "github pr draft") gh pr ready "$1" --undo > /dev/null ;;
     "gitea pr draft") gt pr ready "$1" --undo > /dev/null ;;
-    *" pr create") read_options "$@"; "${service}_pr_create" ;;
+    *" pr create") read_options "$@"; check_pr_title; "${service}_pr_create" ;;
     "github pr state") gh pr view "$1" --json state --jq .state ;;
     "gitea pr state")
         gitea_pull "$1" | jq -r 'if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end'
