@@ -105,6 +105,19 @@ worker's pull request ready when CI is green (on Gitea: when `skali-work pr
 check` passed), there are no conflicts and no question is open, and only then tells you to merge it. Testers do not
 test before the merge. It never implements or merges.
 
+It keeps a record of what each session works on, so that a restart does not
+lose it: `skali-work session set` writes what one works on now and what comes
+next, and `skali-work session free` clears it. The record is a file on your
+machine, `~/.local/share/skali/sessions.json`, not in GitHub or Gitea: all
+agents use one account there, so it cannot tell the sessions apart.
+
+**`/skali:list-sessions`** shows that record as one table: Session, Now,
+State and Next. The state is read when you ask: not started, in progress, PR
+in review, check passed (the check of the newest commit; on GitHub its CI), to
+test or done. A session that `claude agents` no longer lists is shown as
+gone, by its name, so give each session a name of its own. Run it in a repo of
+the project: work on the other service is shown as unknown.
+
 **`/skali:worker [session]`** makes a session a worker: it waits for the
 orchestrating session, runs `/skali:execute` on the PRD or issue it is
 given, and reports its pull requests, questions and problems. Each of its
@@ -247,8 +260,8 @@ it asks, less and less often, up to every five minutes. The orchestrating
 session reads again when a session writes to it, never on a timer.
 
 These work on both: `planning-session`, `new-prd`, `new-tile`,
-`prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `orchestrate`,
-`worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
+`prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`,
+`orchestrate`, `worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
 ### One folder for a project
@@ -598,6 +611,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
+| `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
