@@ -139,8 +139,11 @@ cover; what only a person can check goes to you. A fault found there becomes a n
 request. A version goes to production after a tester has tried it.
 
 **`/skali:list-prds`** lists the open PRDs of the organisation that owns the
-current repo, on GitHub or Gitea: how many slices are done, and how many of
-the open ones are in which state. It does not list the slices. On GitHub a PRD is an issue whose title
+current repo, on GitHub or Gitea, as one table: for each, how many stories
+it has, and how many are closed, to test, being worked on and left. Being
+worked on is in progress, or with a pull request in review. The four add up
+to the stories; on GitHub, where a merge closes a story, none is to test. It
+does not list the stories. On GitHub a PRD is an issue whose title
 starts with `PRD:`; on Gitea it is a feature.
 
 **`/skali:prd-to-issues <issue>`** breaks a PRD issue into
@@ -594,7 +597,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
-| `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many of their slices are done and open |
+| `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |

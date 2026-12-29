@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Lists the open PRDs in every repo of the GitHub organisation (or user)
-# that owns the current repo, and how many of their slices are open, as a
-# markdown table. The slices themselves are not listed.
+# that owns the current repo, as one markdown table: how many slices each
+# has, and how many of them are closed, to test, being worked on and left.
+# The slices themselves are not listed.
 #
 # A PRD is an issue whose title starts with "PRD:". A slice is an issue
 # whose "## Parent" section starts with the PRD's number.
@@ -38,7 +39,7 @@ owner="$(gh repo view --json owner --jq .owner.login)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Every open issue, not only the slices: a blocker can be any issue.
+# Every open issue: the PRDs and their open slices.
 search "user:$owner is:issue is:open" > "$tmp/open.json"
 
 # Closed slices are only needed for the counts, in repos with an open PRD.
@@ -66,39 +67,17 @@ jq -nr --arg owner "$owner" --slurpfile open "$tmp/open.json" --slurpfile closed
 
     ($open[0] | with_parent) as $open
     | ($closed[0] | with_parent) as $closed
-    | (reduce $open[] as $i ({}; .[$i | key] = true)) as $is_open
 
-    # Sets .state: ready, waiting or PR open.
-    | def with_state:
-        .repository.nameWithOwner as $repo
-        | [.closedByPullRequestsReferences.nodes[] | select(.state == "OPEN")] as $prs
-        | section("Blocked by") as $blocked
-        # A blocker can be followed by its title in parentheses, which can
-        # itself mention other issues.
-        | [$blocked | split("\n")[] | gsub("\\(.*\\)"; "") | scan("#([0-9]+)")[0]
-           | select($is_open["\($repo)#\(.)"])] as $waiting
-        | .state = (if ($prs | length) > 0 then "PR open"
-            elif ($waiting | length) > 0 then "waiting"
-            elif $blocked != "" and ($blocked | test("^\\W*none"; "i") | not) and ($blocked | test("#[0-9]") | not) then "waiting"
-            else "ready" end);
-
-    [$open[] | select(.title | startswith("PRD:"))]
+    | [$open[] | select(.title | startswith("PRD:"))]
     | sort_by(.updatedAt) | reverse
     | map(key as $k | . + {
-        open: ([$open[] | select(.parent == $k) | with_state]),
+        open: [$open[] | select(.parent == $k)],
         done: ([$closed[] | select(.parent == $k)] | length)
       })
-    | "\(length) open PRD(s) in \($owner)", "",
-      "| PRD | Title | Slices done | Open slices | Updated |", "|---|---|---|---|---|",
+    | "| PRD | Title | Stories | Closed | To test | Being worked on | Left |", "|---|---|---|---|---|---|---|",
+      # the merge closes a slice on GitHub, so none of them waits to be tested
       (.[]
-       | ((.open | length) + .done) as $total
-       | "| \(link) | \(.title | ltrimstr("PRD:") | ltrimstr(" ") | cell) | "
-         + (if $total == 0 then "no slices" else "\(.done) of \($total)" end) + " | "
-         + (.open as $slices
-            | if ($slices | length) == 0 then "none" else
-                [("PR open", "ready", "waiting") as $s
-                 | ([$slices[] | select(.state == $s)] | length)
-                 | select(. > 0) | "\(.) \($s)"] | join(", ")
-              end)
-         + " | \(.updatedAt[:10]) |")
+       | (.open | length) as $open_slices
+       | ([.open[] | select(any(.closedByPullRequestsReferences.nodes[]; .state == "OPEN"))] | length) as $working
+       | "| \(link) | \(.title | ltrimstr("PRD:") | ltrimstr(" ") | cell) | \($open_slices + .done) | \(.done) | 0 | \($working) | \($open_slices - $working) |")
 '
