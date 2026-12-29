@@ -34,6 +34,16 @@ echo .skali.json >> .git/info/exclude
 work() {
     "$plugin/bin/skali-work" "$@"
 }
+# the record of the sessions in the test's own folder, never the developer's,
+# and a stand-in that says which sessions run
+export XDG_DATA_HOME=$XDG_CONFIG_HOME/data
+mkdir "$XDG_CONFIG_HOME/bin"
+printf '#!/bin/sh\necho %s\n' "'[{\"name\": \"worker\"}]'" > "$XDG_CONFIG_HOME/bin/claude"
+chmod +x "$XDG_CONFIG_HOME/bin/claude"
+PATH=$XDG_CONFIG_HOME/bin:$PATH
+state() { # the State column of the session "worker"
+    work session list | awk -F' [|] ' '/^[|] worker /{print $3}'
+}
 stories() { # <jq filter>
     work feature stories "$feature" | jq -c "$1"
 }
@@ -106,6 +116,9 @@ expect "its body arrives whole, with the line that names its story" \
 expect "an empty body is refused" "the body file is empty" \
     "$(work pr create --title "feat: search" --body-file "$XDG_CONFIG_HOME/empty" --story "$one" 2>&1 | grep -o 'the body file is empty')"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
+work session set worker 1 --next "$two"
+expect "the session list links to the story, with its state and what comes next" \
+    "| worker | [#1]($one) | PR in review | [#2]($two) |" "$(work session list | tail -n 1)"
 work story move 1 todo
 expect "the list counts a story in review as being worked on" "| 3 | 0 | 0 | 1 | 2 |" \
     "$(work feature list | grep -o '| 3 | .*')"
@@ -168,6 +181,8 @@ push
 expect "a new commit has no check" none "$(view "$draft" .checks)"
 expect "the check passes, together with what was merged before" "done" "$(result work pr check "$draft")"
 expect "it is seen, and there is no conflict" "passed no" "$(view "$draft" '"\(.checks) \(.conflicts)"')"
+work session set worker "$draft"
+expect "a session with a pull request sees that its check passed" "check passed" "$(state)"
 expect "the check leaves no worktree" 1 "$(git worktree list | wc -l)"
 expect "the change can be read" "+++ b/justfile" "$(work pr diff "$draft" | grep -F '+++ b/justfile')"
 expect "another repo's pull request cannot be checked here" refused \
@@ -212,6 +227,8 @@ expect "a manual test is taken, and passes without a pull request" "In progress 
     "$(place "${manual##*/}") $(result work story pass "$manual") $(place "${manual##*/}") $(work story view "$manual" | sed -n 's/^state:\t//p')"
 expect "a story in progress that is no manual test cannot pass" refused "$(work story move 1 in-progress; result work story pass 1)"
 work story move 1 to-test
+work session set worker 1
+expect "the session list says that it is to be tested" "to test" "$(state)"
 echo "Steps: search for nothing. It stops." > "$text"
 expect "a story that is not to be tested cannot pass" refused "$(result work story pass 2)"
 expect "a fault needs its report" refused "$(result work story fail 1)"
@@ -226,6 +243,7 @@ echo "Tested." > "$text"
 work story pass 1 --body-file "$text"
 expect "a story that passed is done and closed" "Done done" "$(place 1) $(stories '.[0].status' | tr -d '"')"
 expect "and then the next one can pass" "done" "$(result work story pass 2)"
+expect "the session's story is done" "done" "$(state)"
 
 # as long as real ones: together more than fits in an argument
 for n in 1 2 3; do

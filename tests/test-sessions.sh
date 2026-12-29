@@ -1,0 +1,253 @@
+#!/bin/bash
+
+# Test suite for "skali-work session" and the list-sessions skill. It runs
+# against a stand-in for gt, and keeps the record in a temporary folder: it
+# never touches the developer's own.
+
+ROOT="$(pwd)"
+ERRORS=0
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+check_criterion() {
+    if eval "$2"; then
+        echo "PASS: $1"
+    else
+        echo "FAIL: $1"
+        ERRORS=$((ERRORS + 1))
+    fi
+}
+
+mkdir -p "$WORK/bin" "$WORK/home"
+cat > "$WORK/bin/gt" << 'FAKE'
+#!/bin/bash
+[[ "$1" == --version ]] && { echo "https://gitea.com/gitea/cli/releases/tag/v1"; exit 0; }
+answer() { cat "$WORK/gitea/$1.json" 2> /dev/null || { echo "gt: 404 $2" >&2; exit 1; }; }
+case "$2" in
+    repos/club/plan) echo http://gitea.test/club/plan ;;
+    "orgs/club/projects?"*) echo '[[{"id": 1, "title": "Stories"}]]' ;;
+    orgs/club/projects/1/columns)
+        echo '[[{"id": 1, "title": "Todo"}, {"id": 2, "title": "In progress"}, {"id": 3, "title": "To test"}, {"id": 4, "title": "Done"}]]' ;;
+    orgs/club/projects/1/columns/*/issues) answer "column-$(cut -d/ -f6 <<< "$2")" "$2" ;;
+    repos/club/plan/issues/*/timeline) n="$(cut -d/ -f5 <<< "$2")"; cat "$WORK/gitea/timeline-$n.json" 2> /dev/null || echo '[[]]' ;;
+    repos/club/plan/issues/*) answer "issue-${2##*/}" "$2" ;;
+    repos/club/app/pulls/*) answer "pull-${2##*/}" "$2" ;;
+    repos/club/app/statuses/*) cat "$WORK/gitea/statuses-${2##*/}.json" 2> /dev/null || echo '[[]]' ;;
+    repos/club/app/branches/main) echo main1 ;;
+    *) exit 2 ;;
+esac
+FAKE
+chmod +x "$WORK/bin/gt"
+# Claude Code says which sessions run
+cat > "$WORK/bin/claude" << 'FAKE'
+#!/bin/bash
+[[ "$*" == "agents --json" && -r "$WORK/running.json" ]] || exit 1
+cat "$WORK/running.json"
+FAKE
+chmod +x "$WORK/bin/claude"
+running() { printf '%s\n' "$@" | jq -R '{name: .}' | jq -s . > "$WORK/running.json"; }
+
+git init -q "$WORK/repo"
+git -C "$WORK/repo" remote add origin http://gitea.test/club/app.git
+echo '{"service": "gitea"}' > "$WORK/repo/.skali.json"
+
+record="$WORK/home/.local/share/skali/sessions.json"
+work() {
+    (cd "$WORK/repo" && env -u XDG_DATA_HOME HOME="$WORK/home" WORK="$WORK" GITEA_CLI_CONFIG_DIR="$WORK/gt-config" \
+        PATH="$WORK/bin:$PATH" "$ROOT/bin/skali-work" "$@" 2> "$WORK/notes")
+}
+recorded() { jq -c "$1" "$record"; }
+
+plan=http://gitea.test/club/plan
+pull=http://gitea.test/club/app/pulls
+
+# --- set and free ---
+check_criterion "set records the story a session works on, in ~/.local/share/skali/" \
+    'work session set worker-1 146 && [ "$(recorded ".\"worker-1\"")" = "{\"now\":\"$plan/issues/146\",\"next\":[]}" ]'
+check_criterion "and what comes next" \
+    'work session set worker-2 "#12" --next 13 "$plan/issues/14" &&
+     [ "$(recorded ".\"worker-2\".next")" = "[\"$plan/issues/13\",\"$plan/issues/14\"]" ]'
+check_criterion "--next can be given more than once" \
+    'work session set worker-2 12 --next 13 --next 15 && [ "$(recorded ".\"worker-2\".next | length")" = 2 ]'
+check_criterion "a session can work on a pull request" \
+    'work session set worker-3 "$pull/7" && [ "$(recorded ".\"worker-3\".now")" = "\"$pull/7\"" ]'
+check_criterion "a new set replaces what the session had" \
+    'work session set worker-2 20 && [ "$(recorded ".\"worker-2\"")" = "{\"now\":\"$plan/issues/20\",\"next\":[]}" ]'
+check_criterion "free clears it, and leaves the other sessions" \
+    'work session free worker-2 && [ "$(recorded "keys")" = "[\"worker-1\",\"worker-3\"]" ]'
+check_criterion "free of a session without a record says so, and is no error" \
+    'work session free nobody && grep -q "nothing was recorded for nobody" "$WORK/notes"'
+before="$(cat "$record")"
+refused() { # <arguments of session set...>: exit 2, and the record is as before
+    local code=0
+    work session set "$@" || code=$?
+    [ "$code" -eq 2 ] && [ "$(cat "$record")" = "$before" ]
+}
+check_criterion "what is no story or pull request is refused" \
+    'refused worker-1 F3 && refused worker-1 146 --next soon && refused worker-1 146 --next "$pull/7"'
+check_criterion "also a story of another project, or a pull request on GitHub" \
+    'refused worker-1 http://gitea.test/other/plan/issues/1 && refused worker-1 https://github.com/club/app/pull/3'
+check_criterion "set needs a name and what the session works on" 'refused worker-1 && refused worker-1 146 --next'
+echo "not json" > "$record"
+check_criterion "a damaged record is reported, and not written over" \
+    '! work session set worker-1 146 && grep -q "sessions.json" "$WORK/notes" && [ "$(cat "$record")" = "not json" ]'
+rm "$record"
+
+# --- list ---
+check_criterion "without a record, list says so" '[ "$(work session list)" = "No session has work recorded." ]'
+
+gitea="$WORK/gitea"
+mkdir -p "$gitea"
+# issue <number> <state>
+issue() { echo "{\"number\": $1, \"state\": \"$2\"}" > "$gitea/issue-$1.json"; }
+# column <id> <story>...: the stories in a column of the board
+column() {
+    local id="$1"
+    shift
+    printf '%s\n' "$@" | jq -s '[map({number: ., repository: {full_name: "club/plan"}})]' > "$gitea/column-$id.json"
+}
+# pull <number> <open|closed> <merged> <story>
+pull_of() {
+    jq -n --arg url "$pull/$1" --arg state "$2" --argjson merged "$3" --arg body "For club/plan#$4" \
+        '{html_url: $url, state: $state, merged: $merged, draft: true, title: "t", user: {login: "agent"},
+          head: {sha: "head\($url | split("/") | last)"}, base: {repo: {full_name: "club/app"}}, body: $body}' > "$gitea/pull-$1.json"
+    jq '[[{type: "pull_ref", ref_issue: {html_url, state, body, pull_request: {merged}}}]]' "$gitea/pull-$1.json" > "$gitea/timeline-$4.json"
+}
+checked() { # <pull request> <main it was tested with>
+    echo "[[{\"id\": 1, \"context\": \"just lint and test\", \"status\": \"success\", \"description\": \"passed with main $2\"}]]" \
+        > "$gitea/statuses-head$1.json"
+}
+for n in 1 2 3 4 5 6; do issue "$n" open; done
+issue 7 closed
+column 1 6
+column 2 1 2 3 5
+column 3 4
+column 4
+pull_of 20 open false 2
+pull_of 30 open false 3
+checked 30 main1
+pull_of 50 closed true 5
+for n in 1 2 3 4 5 6 7; do work session set "s$n" "$n"; done
+work session set s1 1 --next 6 --next 2
+running s1 s2 s3 s4 s5 s6 s7
+table="$(work session list)"
+row() { grep "^| $1 |" <<< "$table"; }
+state() { row "$1" | awk -F' \\| ' '{print $3}'; }
+
+check_criterion "list is one table: Session, Now, State, Next" \
+    '[ "$(head -n 1 <<< "$table")" = "| Session | Now | State | Next |" ] && ! grep -qv "^|" <<< "$table" && [ "$(wc -l <<< "$table")" -eq 9 ]'
+check_criterion "Now and Next link to the stories" \
+    '[ "$(row s1)" = "| s1 | [#1]($plan/issues/1) | in progress | [#6]($plan/issues/6), [#2]($plan/issues/2) |" ]'
+check_criterion "a story with an open pull request is PR in review" '[ "$(state s2)" = "PR in review" ]'
+check_criterion "and check passed when its check passed" '[ "$(state s3)" = "check passed" ]'
+check_criterion "a story in To test is to test" '[ "$(state s4)" = "to test" ]'
+check_criterion "also one whose pull request is merged and that nobody moved" '[ "$(state s5)" = "to test" ]'
+check_criterion "one in Todo is not started, and a closed one done" \
+    '[ "$(state s6)" = "not started" ] && [ "$(state s7)" = "done" ]'
+checked 30 main0
+table="$(work session list)"
+check_criterion "a check from before the last merge is not passed" '[ "$(state s3)" = "PR in review" ]'
+checked 30 main1
+
+rm "$record"
+pull_of 60 closed false 1
+work session set a "$pull/20"
+work session set b "$pull/30"
+work session set c "$pull/50"
+work session set d "$pull/60"
+running a b c d
+table="$(work session list)"
+check_criterion "a pull request is shown with its repo, in review or with its check passed" \
+    '[ "$(row a)" = "| a | [app#20]($pull/20) | PR in review |  |" ] && [ "$(state b)" = "check passed" ]'
+check_criterion "a merged one is to test while its story is open, and a closed one says so" \
+    '[ "$(state c)" = "to test" ] && [ "$(state d)" = "closed" ]'
+
+running a c d
+table="$(work session list)"
+check_criterion "a session no longer seen as running is shown as gone" '[ "$(state b)" = "gone" ] && [ "$(state a)" = "PR in review" ]'
+rm "$WORK/running.json"
+table="$(work session list)"
+check_criterion "when the running sessions cannot be read, none is called gone, and that is said" \
+    '[ "$(state b)" = "check passed" ] && grep -q "which sessions run" "$WORK/notes"'
+running a b c d
+rm "$gitea/pull-20.json"
+table="$(work session list)"
+check_criterion "what cannot be read is unknown, with the reason, and the rest is shown" \
+    '[ "$(state a)" = "unknown" ] && grep -q "404" "$WORK/notes" && [ "$(state b)" = "check passed" ]'
+echo '{"x|y": {"now": "http://gitea.test/club/plan/issues/1", "next": []}}' > "$record"
+running "x|y"
+check_criterion "a pipe in a name does not break the table" 'work session list | grep -qF "| x\\|y |"'
+rm "$record"
+
+# --- GitHub ---
+cat > "$WORK/bin/gh" << 'FAKE'
+#!/bin/bash
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --jq) filter="$2"; shift ;;
+        issue | pr) what="$1 $2"; number="$3"; shift ;;
+    esac
+    shift
+done
+case "$what" in
+    "pr list") cat "$WORK/prs.json" ;;
+    "issue view" | "pr view") jq -r "$filter" "$WORK/view-${number##*/}.json" ;;
+esac
+FAKE
+chmod +x "$WORK/bin/gh"
+echo '{"service": "github"}' > "$WORK/repo/.skali.json"
+git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
+hub=https://github.com/club/app
+echo '{"state": "OPEN"}' > "$WORK/view-11.json"
+echo '{"state": "OPEN"}' > "$WORK/view-12.json"
+echo '{"state": "CLOSED"}' > "$WORK/view-13.json"
+echo "[{\"url\": \"$hub/pull/30\", \"body\": \"Closes #12\"}]" > "$WORK/prs.json"
+jq -n --arg url "$hub/pull/30" '{url: $url, title: "t", body: "Closes #12", author: {login: "bot"}, state: "OPEN", isDraft: true,
+    headRefOid: "abc", mergeable: "MERGEABLE", statusCheckRollup: [{status: "COMPLETED", conclusion: "SUCCESS"}]}' > "$WORK/view-30.json"
+for n in 11 12 13; do work session set "h$n" "$n"; done
+work session set h30 "$hub/pull/30"
+running h11 h12 h13 h30
+table="$(work session list)"
+check_criterion "on GitHub the states come from its issues and pull requests" \
+    '[ "$(state h11)" = "in progress" ] && [ "$(state h12)" = "check passed" ] && [ "$(state h13)" = "done" ] && [ "$(state h30)" = "check passed" ]'
+
+# --- the command ---
+# the text of a file on one line, so that a phrase may wrap
+says() { tr -s '\n ' ' ' < "$1" | grep -qF -- "$2"; }
+skill=skills/list-sessions/SKILL.md
+command=commands/list-sessions.md
+
+check_criterion "the command includes the skill" "grep -qF '$skill' $command"
+check_criterion "the skill runs the list" "grep -qxF 'skali-work session list' $skill"
+check_criterion "and shows the table without adding details" \
+    "says $skill 'Print the table exactly as received' && says $skill 'Add no details'"
+for f in $skill $command; do
+    check_criterion "$f runs on haiku with low effort, and may run only the list" \
+        "grep -qx 'model: haiku' $f && grep -qx 'effort: low' $f && grep -qx 'allowed-tools: Bash(skali-work session list)' $f"
+done
+check_criterion "Claude may invoke the command itself" "[ -f $command ] && ! grep -q 'disable-model-invocation' $command"
+
+# --- orchestrate ---
+orchestrate=skills/orchestrate/SKILL.md
+for f in $orchestrate commands/orchestrate.md; do
+    check_criterion "$f may keep the record" \
+        "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list)'"
+done
+check_criterion "the orchestrator records the work it gives out" \
+    "says $orchestrate 'Record what you gave out: \`skali-work session set <session> <story or PR> --next <story>...\`'"
+check_criterion "and when it changes or is finished" \
+    "says $orchestrate 'update the record first' && says $orchestrate '\`skali-work session free <session>\`'"
+check_criterion "and reads it after a restart" "says $orchestrate 'After a restart, read \`skali-work session list\` first'"
+
+# --- the README ---
+check_criterion "the README lists the command" "grep -qF '| \`/skali:list-sessions\` |' README.md"
+check_criterion "and describes the record" \
+    "says README.md '\`skali-work session set\`' && says README.md '\`skali-work session free\`' && says README.md '~/.local/share/skali/sessions.json'"
+
+echo ""
+if [ $ERRORS -eq 0 ]; then
+    echo "All session tests passed."
+else
+    echo "$ERRORS test(s) failed."
+    exit 1
+fi
