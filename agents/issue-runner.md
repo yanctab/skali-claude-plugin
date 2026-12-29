@@ -151,8 +151,9 @@ git pull
 git checkout -b <type>/<slug>
 ```
 
-- Type: infer from the issue title (`add` / `create` / `new` → feat;
-  `fix` / `bug` → fix; `refactor` → refactor; default feat).
+- Type: from what the change does: feat for new behaviour, fix for a
+  fault, and docs, chore, refactor, test or ci for a change that only does
+  that. The pull request's title uses the same type.
 - Slug: title lowercased, non-alphanumerics to hyphens, max 40 chars.
 
 Branch shape depends on whether a `prd-slug` was passed:
@@ -323,8 +324,14 @@ every other change, do not run the selftest: CI runs it.
 
 ### Step 8 — Open the PR (squash-merge)
 
-> Use the pr-creator agent with title "<issue title>", body
+> Use the pr-creator agent with title "<type>(<scope>): <summary>", body
 > "<summary>" and story <num-or-URL>
+
+The title is a Conventional Commit, since it becomes the commit on `main`:
+the type of the branch, the area as scope, and what the change does in the
+imperative, at most 65 characters in all, such as `feat(auth): log in
+through Gitea`. It is not the story's title: the story stays linked through
+the line that `skali-work` adds to the body.
 
 If the caller gave you `--draft`, pass it on to the pr-creator agent.
 

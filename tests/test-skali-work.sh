@@ -122,6 +122,16 @@ mv "$WORK/short.json" "$WORK/issues.json"
 check_criterion "a pull request closes its story, and the maintainer is asked for a review" \
     '[ "$(work pr create --title "feat: a" --body-file "$WORK/text.md" --story 11)" = https://github.com/club/app/pull/30 ] &&
      tail -n 1 "$WORK/body" | grep -qx "Closes #11" && grep -q "^pr edit https://github.com/club/app/pull/30 --add-reviewer mans$" "$WORK/calls"'
+for title in "Log in through Gitea and see your projects" "Language: the Theme page" "feat:no space" \
+    "wip: a" "feat(Ui): a" "feat: $(printf 'x%.0s' {1..60})"; do
+    check_criterion "a pull request titled \"${title:0:30}\" is refused, since main gets its title as commit subject" \
+        '! work pr create --title "$title" --body-file "$WORK/text.md" && grep -q "Conventional Commit" "$WORK/notes" && [ ! -s "$WORK/calls" ]'
+done
+# 65 characters, so that the subject on main stays within 72 with " (#N)"
+for title in "fix(ui): keep the theme" "chore(release)!: drop v1" "docs: a" "feat: $(printf 'x%.0s' {1..59})"; do
+    check_criterion "a pull request titled \"${title:0:30}\" is opened" \
+        'work pr create --title "$title" --body-file "$WORK/text.md" --draft > /dev/null'
+done
 check_criterion "a draft gets no reviewer" \
     'work pr create --title "feat: a" --body-file "$WORK/text.md" --draft > /dev/null && grep -q "^pr create --draft" "$WORK/calls" && ! grep -q "pr edit" "$WORK/calls"'
 REFUSE_REVIEWER=1

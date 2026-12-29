@@ -16,6 +16,7 @@
 #   skali-work story pass <ref> [--body-file <f>]   tested and good: closes it
 #   skali-work story fail <ref> --body-file <f>     back to "Todo", with what went wrong
 #   skali-work pr create --title <t> --body-file <f> [--story <ref>] [--draft]
+#                                              <t> is a Conventional Commit subject
 #   skali-work pr list                         the open ones: URL, "draft" or "ready", title
 #   skali-work pr view <url>                   JSON, see below
 #   skali-work pr diff <url>
@@ -150,6 +151,15 @@ read_options() {
     done
     [[ -n "$title" ]] || fail "--title is missing" 2
     [[ -r "$body_file" ]] || fail "--body-file is missing, or the file cannot be read" 2
+}
+
+# A pull request is squash-merged, and its title becomes the commit subject
+# on main: a Conventional Commit, as the repos' CLAUDE.md asks.
+check_pr_title() {
+    local re='^(feat|fix|docs|chore|refactor|test|ci)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]'
+    [[ "$title" =~ $re && ${#title} -le 65 ]] && return 0
+    fail "not a Conventional Commit title: $title
+A pull request's title becomes its commit on main: <type>(<scope>): <summary>, in the imperative, at most 65 characters so that the subject with ' (#N)' stays within 72, with the type feat, fix, docs, chore, refactor, test or ci. Nothing was done." 2
 }
 
 # Prints the number in <ref>.
@@ -761,7 +771,7 @@ case "$service $command" in
     *" pr ready") pr_ready "$1" ;;
     "github pr draft") gh pr ready "$1" --undo > /dev/null ;;
     "gitea pr draft") gt pr ready "$1" --undo > /dev/null ;;
-    *" pr create") read_options "$@"; "${service}_pr_create" ;;
+    *" pr create") read_options "$@"; check_pr_title; "${service}_pr_create" ;;
     "github pr state") gh pr view "$1" --json state --jq .state ;;
     "gitea pr state")
         gitea_pull "$1" | jq -r 'if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end'

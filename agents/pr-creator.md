@@ -14,6 +14,16 @@ You will be given:
 - **story** (optional) — the story it is for, a number or a URL
 - **`--draft`** (optional) — open the pull request as a draft
 
+The title becomes the commit subject on `main`, since pull requests are
+squash-merged: `<type>(<scope>): <summary>`. The type is one of feat, fix,
+docs, chore, refactor, test and ci, by what the change does; the branch
+name starts with it. The scope is the area, in lowercase, such as a tile, a
+crate or `ui`. The summary is in the imperative, and the whole title is at
+most 65 characters, so that the subject with ` (#N)` stays within 72. When
+the title you were given has another form, such as a story's title, make
+one in this form with the same meaning. `skali-work` refuses any other
+title.
+
 You never rewrite history: no rebase, no force push. Pull requests are
 squash-merged, so a branch that is behind main needs no rebase. A branch
 that conflicts with main is for the user to resolve, not for you.

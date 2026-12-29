@@ -55,7 +55,8 @@ developer for that, in this session.
 green and its questions are answered. Nobody tests it before the merge: a
 tester tries the deployed image afterwards, so say in it what was not
 verified. Open one that you make without `skali:execute` with
-`skali-work pr create --draft`. You never mark it ready: the orchestrating
+`skali-work pr create --draft` and with a Conventional Commit title, since
+it becomes the commit on `main`. You never mark it ready: the orchestrating
 session does, when CI is green. Before you push anything more to one that
 is ready, turn it back with `skali-work pr draft <url>`, also for a rebase
 or a small fix.
