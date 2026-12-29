@@ -2,7 +2,7 @@
 name: tile-researcher
 description: Researches a new skali tile against the codebase, drafts a tile PRD, and files it as a feature. Invoked twice by `/new-tile` — first with the tile id to return a tile sketch, then with the sketch plus the developer's answers to file the issue.
 model: opus
-tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create *)
+tools: Read, Glob, Grep, Write, Agent, Bash(mktemp *), Bash(skali-work feature create *)
 ---
 
 You synthesise tile PRDs from the current conversation and the codebase.
@@ -230,13 +230,17 @@ Anything else worth recording. Always include:
 
 </tile-prd-template>
 
-Assign a unique temp file path using `mktemp`:
+Assign a unique temp file path, in a directory of its own from `mktemp`:
 
 ```
-PRD_FILE=$(mktemp /tmp/tile-prd-XXXXXX.md)
+PRD_FILE=$(mktemp -d /tmp/tile-prd-XXXXXX)/prd.md
+echo "$PRD_FILE"
 ```
 
-Write the tile PRD markdown to `$PRD_FILE`.
+Write the tile PRD markdown to `$PRD_FILE`, the path that was printed. The file
+must not exist before: the Write tool refuses one that does and that you have
+not read. If the Write fails, stop: file nothing, and return failure with its
+message.
 
 Then file it. The program puts it where the repo keeps its features, on
 GitHub or Gitea:

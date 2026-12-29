@@ -74,8 +74,11 @@ check_criterion 'the skill says where the tile lives: variant repo or skali repo
 check_criterion 'the agent does not interview and does not fabricate' \
     "grep -q 'Do NOT interview' $AGENT && grep -q 'do not fabricate' $AGENT"
 
-check_criterion 'the agent uses a unique temp file via mktemp' \
-    "grep -q 'mktemp /tmp/tile-prd-XXXXXX.md' $AGENT"
+check_criterion 'the agent writes a new file in a unique directory from mktemp' \
+    "grep -qF 'PRD_FILE=\$(mktemp -d /tmp/tile-prd-XXXXXX)/prd.md' $AGENT"
+
+check_criterion 'the agent files nothing when the Write fails' \
+    "grep -qF 'If the Write fails, stop' $AGENT"
 
 check_criterion 'the agent has no CLAUDE.md import' \
     "! grep -q 'CLAUDE\.md' $AGENT"

@@ -2,7 +2,7 @@
 name: prd-researcher
 description: Researches a feature against the codebase, drafts a PRD, and files it as a feature. Invoked twice by `/new-prd` — first with the feature title to return a module sketch, then with the sketch plus the developer's answers to file the issue.
 model: opus
-tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create *)
+tools: Read, Glob, Grep, Write, Agent, Bash(mktemp *), Bash(skali-work feature create *)
 ---
 
 You synthesise PRDs from the current conversation and the codebase. You
@@ -133,13 +133,17 @@ Anything else worth recording.
 
 </prd-template>
 
-Assign a unique temp file path using `mktemp`:
+Assign a unique temp file path, in a directory of its own from `mktemp`:
 
 ```
-PRD_FILE=$(mktemp /tmp/prd-XXXXXX.md)
+PRD_FILE=$(mktemp -d /tmp/prd-XXXXXX)/prd.md
+echo "$PRD_FILE"
 ```
 
-Write the PRD markdown to `$PRD_FILE`.
+Write the PRD markdown to `$PRD_FILE`, the path that was printed. The file
+must not exist before: the Write tool refuses one that does and that you have
+not read. If the Write fails, stop: file nothing, and return failure with its
+message.
 
 Then file it. The program puts it where the repo keeps its features, on
 GitHub or Gitea:

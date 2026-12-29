@@ -156,6 +156,36 @@ maintainer ""
 check_criterion "and when no maintainer name is set" \
     'work pr create --title "feat: a" --body-file "$WORK/text.md" > /dev/null && grep -q "no maintainer name is set" "$WORK/notes"'
 maintainer mans
+printf '## Summary\n\nA "quoted" text, with $HOME and `code`.\n\n## Not verified\n\n- nothing\n' > "$WORK/long.md"
+check_criterion "a body of several lines arrives whole, with the line that closes its story" \
+    'work pr create --title "feat: a" --body-file "$WORK/long.md" --story 11 > /dev/null &&
+     cmp -s "$WORK/body" <(cat "$WORK/long.md"; printf "\n\nCloses #11\n")'
+: > "$WORK/empty.md"
+printf ' \n\t\r\n\n' > "$WORK/blank.md"
+no_body() { # <body file> <more arguments...>: refused with exit 2, and gh was not run
+    local file="$1" code=0
+    shift
+    work pr create --title "feat: a" --body-file "$file" "$@" || code=$?
+    [ "$code" -eq 2 ] && grep -q "is empty" "$WORK/notes" && [ ! -s "$WORK/calls" ]
+}
+check_criterion "a pull request with an empty body is refused, also with a story" \
+    'no_body "$WORK/empty.md" && no_body "$WORK/empty.md" --story 11 && no_body "$WORK/empty.md" --draft'
+check_criterion "and one with only whitespace" 'no_body "$WORK/blank.md" --story 11'
+check_criterion "a body that can be read only once arrives too" \
+    'work pr create --title "feat: a" --body-file <(echo "Read once.") > /dev/null && [ "$(cat "$WORK/body")" = "Read once." ]'
+no_text() { # <feature or story> <body file>: refused with exit 2, and gh was not run
+    local code=0 more=()
+    [[ "$1" == story ]] && more=(--feature 10)
+    work "$1" create --title "Borrow a book" --body-file "$2" "${more[@]}" || code=$?
+    [ "$code" -eq 2 ] && grep -q "is empty" "$WORK/notes" && [ ! -s "$WORK/calls" ]
+}
+check_criterion "a feature or a story with an empty body is refused" \
+    'no_text feature "$WORK/empty.md" && no_text story "$WORK/empty.md"'
+check_criterion "and one with only whitespace" 'no_text feature "$WORK/blank.md" && no_text story "$WORK/blank.md"'
+check_criterion "a feature body that can be read only once arrives whole" \
+    'work feature create --title "Borrow a book" --body-file <(cat "$WORK/long.md") > /dev/null && cmp -s "$WORK/body" "$WORK/long.md"'
+check_criterion "and a story body" \
+    'work story create --feature 10 --title Search --body-file <(cat "$WORK/long.md") > /dev/null && [[ "$(cat "$WORK/body")" == *"$(cat "$WORK/long.md")"* ]]'
 check_criterion "GitHub's open pull requests are listed" \
     '[ "$(work pr list)" = "$(printf "p1\tready\tOne\np2\tdraft\tTwo")" ]'
 pull() { # <mergeable> <check> [draft state]

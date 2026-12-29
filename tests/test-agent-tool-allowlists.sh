@@ -52,13 +52,13 @@ check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob,
 
 # ── prd-researcher: only files a feature; exploration delegated ─────────
 
-check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create *)' \
-    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature create \*)$'"
+check_criterion 'agents/prd-researcher.md declares tools: Read, Glob, Grep, Write, Agent, Bash(mktemp *), Bash(skali-work feature create *)' \
+    "get_frontmatter agents/prd-researcher.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(mktemp \*), Bash(skali-work feature create \*)$'"
 
 # ── issue-slicer: view PRD and create slice issues; no close/edit ──────────────
 
-check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature view *), Bash(skali-work story create *)' \
-    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(skali-work feature view \*), Bash(skali-work story create \*)$'"
+check_criterion 'agents/issue-slicer.md declares tools: Read, Glob, Grep, Write, Agent, Bash(mktemp *), Bash(skali-work feature view *), Bash(skali-work story create *)' \
+    "get_frontmatter agents/issue-slicer.md | grep -q '^tools: Read, Glob, Grep, Write, Agent, Bash(mktemp \*), Bash(skali-work feature view \*), Bash(skali-work story create \*)$'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

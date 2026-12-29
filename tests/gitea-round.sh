@@ -95,11 +95,16 @@ echo search > search.md
 git add search.md
 git commit --quiet -m "feat: search"
 git push --quiet -u origin feat/search 2> /dev/null
-echo "Adds the search." > "$text"
+printf '## Summary\n\nAdds the search, with `code` and $HOME.\n\n## Not verified\n\n- nothing\n' > "$text"
 pr=$(work pr create --title "feat: search" --body-file "$text" --story "$one" 2> "$XDG_CONFIG_HOME/notes")
 expect "the pull request is in the code repo" "$base/club/app/pulls/1" "$pr"
 expect "the owner is asked for a review" "owner" \
     "$(agent_api GET /repos/club/app/pulls/1 | jq -r '.requested_reviewers | map(.login) | join(",")')$(cat "$XDG_CONFIG_HOME/notes")"
+expect "its body arrives whole, with the line that names its story" \
+    "$(cat "$text")"$'\n\n\n'"For club/plan#1" "$(work pr view "$pr" | jq -r .body)"
+: > "$XDG_CONFIG_HOME/empty"
+expect "an empty body is refused" "the body file is empty" \
+    "$(work pr create --title "feat: search" --body-file "$XDG_CONFIG_HOME/empty" --story "$one" 2>&1 | grep -o 'the body file is empty')"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
 expect "it is open" OPEN "$(work pr state "$pr")"
 expect "a story does not move before the merge" refused "$(result work pr merged "$pr")"

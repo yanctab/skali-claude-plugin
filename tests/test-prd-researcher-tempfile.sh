@@ -38,6 +38,13 @@ VAR_NAME=$(grep -oE '[A-Z_]+=[[:space:]]*\$\(mktemp' "$PRD_AGENT" 2>/dev/null | 
 check_criterion "prd-researcher: shell variable used in both write step and gh issue create block" \
     "[ -n '$VAR_NAME' ] && [ \$(grep -cF '\$$VAR_NAME' '$PRD_AGENT') -ge 2 ]"
 
+# Criterion 5: the Write tool refuses an existing file that it has not read,
+# so mktemp makes a directory and the file in it is new
+check_criterion "prd-researcher: mktemp makes a directory, the file in it is new" \
+    "grep -qF 'PRD_FILE=\$(mktemp -d /tmp/prd-XXXXXX)/prd.md' '$PRD_AGENT'"
+check_criterion "prd-researcher: files nothing when the Write fails" \
+    "grep -qF 'If the Write fails, stop' '$PRD_AGENT'"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All prd-researcher tempfile tests passed."

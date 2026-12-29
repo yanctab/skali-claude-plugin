@@ -16,7 +16,8 @@
 #   skali-work story pass <ref> [--body-file <f>]   tested and good: closes it
 #   skali-work story fail <ref> --body-file <f>     back to "Todo", with what went wrong
 #   skali-work pr create --title <t> --body-file <f> [--story <ref>] [--draft]
-#                                              <t> is a Conventional Commit subject
+#                                              <t> is a Conventional Commit subject,
+#                                              and <f> is not empty
 #   skali-work pr list                         the open ones: URL, "draft" or "ready", title
 #   skali-work pr view <url>                   JSON, see below
 #   skali-work pr diff <url>
@@ -128,7 +129,7 @@ find_service() {
 
 # --- arguments ---------------------------------------------------------------
 
-title="" body_file="" feature="" story="" story_repo="" type=story draft=false
+title="" body_file="" body_copy="" feature="" story="" story_repo="" type=story draft=false
 blockers=()
 read_options() {
     while [[ $# -gt 0 ]]; do
@@ -163,6 +164,31 @@ check_pr_title() {
     [[ "$title" =~ $re && ${#title} -le 65 ]] && return 0
     fail "not a Conventional Commit title: $title
 A pull request's title becomes its commit on main: <type>(<scope>): <summary>, in the imperative, at most 65 characters so that the subject with ' (#N)' stays within 72, with the type feat, fix, docs, chore, refactor, test or ci. Nothing was done." 2
+}
+
+# Copies the body of a pull request to <file>. An empty one is refused: it
+# would open without what it was to say, and only the line that links its
+# story is added. The file is read once, so that a pipe works too.
+copy_pr_body() { # <file>
+    cat "$body_file" > "$1"
+    grep -q '[^[:space:]]' "$1" || fail "the body file is empty: $body_file
+A pull request is not opened without its description. Write the body to the file, then run this again. Nothing was done." 2
+}
+
+# Puts the body of a feature or a story in a copy of its own, and refuses an
+# empty one, as copy_pr_body does. The file is read once, so that a pipe
+# works too.
+require_body() {
+    local copy
+    copy="$(mktemp)"
+    cat "$body_file" > "$copy"
+    if ! grep -q '[^[:space:]]' "$copy"; then
+        rm -f "$copy"
+        fail "the body file is empty: $body_file
+A feature or a story is not filed without its text. Write the body to the file, then run this again. Nothing was done." 2
+    fi
+    body_file="$copy" body_copy="$copy"
+    trap 'rm -f "$body_copy"' EXIT
 }
 
 # Prints the number in <ref>.
@@ -215,7 +241,7 @@ github_story_create() {
     parent="$(issue_number "$feature")"
     text="$(mktemp)"
     # shellcheck disable=SC2064
-    trap "rm -f '$text'" EXIT
+    trap "rm -f '$text' '$body_copy'" EXIT
     {
         printf '## Parent\n\n#%s\n\n' "$parent"
         cat "$body_file"
@@ -260,8 +286,8 @@ github_pr_create() {
     local text url
     text="$(mktemp)"
     # shellcheck disable=SC2064
-    trap "rm -f '$text'" EXIT
-    cat "$body_file" > "$text"
+    trap "rm -f '$text' '$body_copy'" EXIT
+    copy_pr_body "$text"
     [[ -z "$story" ]] || printf '\n\nCloses #%s\n' "$(issue_number "$story")" >> "$text"
     if $draft; then
         gh pr create --draft --title "$title" --body-file "$text"
@@ -481,8 +507,8 @@ gitea_pr_create() {
     local text number url body_flags=()
     text="$(mktemp)"
     # shellcheck disable=SC2064
-    trap "rm -f '$text'" EXIT
-    cat "$body_file" > "$text"
+    trap "rm -f '$text' '$body_copy'" EXIT
+    copy_pr_body "$text"
     if [[ -n "$story" ]]; then
         number="$(issue_number "$story")"
         printf '\n\nFor %s#%s\n' "$plan" "$number" >> "$text"
@@ -725,10 +751,12 @@ case "$service $command" in
 
     "github feature create")
         read_options "$@"
+        require_body
         github_create "PRD: ${title#PRD: }" "$body_file"
         ;;
     "gitea feature create")
         read_options "$@"
+        require_body
         gitea_feature_create
         ;;
     "github feature view" | "github story view") gh issue view "$1" --comments ;;
@@ -742,6 +770,7 @@ case "$service $command" in
     *" story create")
         read_options "$@"
         [[ -n "$feature" ]] || fail "--feature is missing" 2
+        require_body
         "${service}_story_create"
         ;;
     "gitea story view") gitea_story_view "$1" ;;

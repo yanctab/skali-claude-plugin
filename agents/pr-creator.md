@@ -58,10 +58,14 @@ not push again: return failure to the caller with git's message.
 
 ## Step 4 — Open the PR
 
-Write the body to a file of its own, from `mktemp -t pr-XXXXXX.md`. Then:
+Make a directory of its own with `mktemp -d -t pr-XXXXXX`, and write the
+body to `<dir>/body.md`, with `<dir>` the path that it printed. The file must
+not exist before: the Write tool refuses one that does and that you have not
+read. If the Write fails, stop: return failure to the caller with its
+message, and open no pull request. Then:
 
 ```
-skali-work pr create --title "<title>" --body-file <file>
+skali-work pr create --title "<title>" --body-file <dir>/body.md
 ```
 
 Add `--story <story>` when you were given a story: the program writes the

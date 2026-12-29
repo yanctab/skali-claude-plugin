@@ -50,6 +50,14 @@ check_criterion 'agents/pr-creator.md never force-pushes' \
 check_criterion 'agents/pr-creator.md stops and reports a conflict instead of resolving it' \
     "grep -qi 'do not push' '$AGENT' && grep -qi 'conflict' '$AGENT'"
 
+# The Write tool refuses a file that exists and was not read, and mktemp makes
+# one: the body was lost, and the pull request opened empty.
+check_criterion 'agents/pr-creator.md makes a directory for the body, not the file itself' \
+    "grep -qF 'mktemp -d -t pr-XXXXXX' '$AGENT' && grep -qF '<dir>/body.md' '$AGENT'"
+
+check_criterion 'agents/pr-creator.md opens no pull request when the Write fails' \
+    "tr '\n' ' ' < '$AGENT' | grep -qF 'If the Write fails, stop: return failure to the caller with its message, and open no pull request.'"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All pr-creator push-recipe tests passed."
