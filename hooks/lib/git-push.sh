@@ -99,13 +99,15 @@ find_program_dirs() {
     local program="$1" segments="$2" dir="${3:-$PWD}" op segment
     local program_re='^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?'"$program"'([[:space:]]|$)'
     local cd_re='^cd[[:space:]]+(.*[^[:space:])}])'
+    local lead_re='^([[:space:]]|[({!]|(then|do|else|exec|command|eval|if|while|until|time)[[:space:]])+'
     segments="${segments//\\$'\n'/ }"
     # a program inside $( ) or backquotes runs too
     for op in '&&' '||' ';' '|' '&' '$(' '`'; do
         segments="${segments//"$op"/$'\n'}"
     done
     while IFS= read -r segment; do
-        segment="$(printf '%s' "$segment" | sed -E 's/^([[:space:]]|[({!]|(then|do|else|exec|command|if|while|until|time)[[:space:]])*//')"
+        # without a process for each one: a long command has many
+        while [[ "$segment" =~ $lead_re ]]; do segment="${segment:${#BASH_REMATCH[0]}}"; done
         if [[ "$segment" =~ $cd_re ]]; then
             dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}")"
         elif [[ "$segment" =~ $program_re ]]; then
@@ -130,13 +132,15 @@ _find_git() {
     local git_re='^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git(([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*)[[:space:]]+('"$verb"'|switch|checkout)([[:space:]]|$)'
     local dir_re='[[:space:]]-C[[:space:]]+([^[:space:]]+)'
     local cd_re='^cd[[:space:]]+(.*[^[:space:])}])'
+    local lead_re='^([[:space:]]|[({!]|(then|do|else|exec|command)[[:space:]])+'
 
     _GIT_ARGS=()
     _GIT_BRANCHES=()
     _GIT_DIRS=()
     while IFS= read -r segment; do
         # Drop leading whitespace, subshell/group openers and shell keywords
-        segment="$(printf '%s' "$segment" | sed -E 's/^([[:space:]]|[({!]|(then|do|else|exec|command)[[:space:]])*//')"
+        # without a process for each one: a long command has many
+        while [[ "$segment" =~ $lead_re ]]; do segment="${segment:${#BASH_REMATCH[0]}}"; done
 
         if [[ "$segment" =~ $cd_re ]]; then
             dir="$(_git_push_enter_dir "$dir" "${BASH_REMATCH[1]}" "$missing")"

@@ -12,8 +12,12 @@ set -euo pipefail
 payload="$(cat)"
 command="$(jq -r '.tool_input.command // empty' <<< "$payload" 2> /dev/null || true)"
 [[ "$command" == *sync* ]] || exit 0
+# only what the shell runs: not a word in quoted text, a heredoc or a comment
+# shellcheck source=lib/command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/command-code.sh"
+command="$(command_code "$command")"
 # at the start of a command: `just ... sync <project> <repo>` or its script
-start='(^|[;&|({]|\$\(|`|!|\bif|\belif|\bwhile|\buntil|\bdo|\bthen|\belse)[[:space:]]*([A-Za-z_]+=[^[:space:]]*[[:space:]]+)*'
+start='(^|[;&|({]|\$\(|`|!|\bif|\belif|\bwhile|\buntil|\bdo|\bthen|\belse|\beval)[[:space:]]*([A-Za-z_]+=[^[:space:]]*[[:space:]]+)*'
 if ! grep -qE "$start(([^[:space:]]*/)?just([[:space:]]+[^;&|]*)?[[:space:]]sync[[:space:]]+[^[:space:];&|]|((ba)?sh[[:space:]]+)?[^[:space:];&|]*scripts/sync\.sh)" <<< "$command"; then
     exit 0
 fi

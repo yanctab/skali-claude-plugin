@@ -19,6 +19,11 @@ start_dir="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2> /dev/null || true
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git-push.sh"
 # shellcheck source=lib/repo-service.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/repo-service.sh"
+# shellcheck source=lib/command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/command-code.sh"
+
+# only what the shell runs: not a word in quoted text, a heredoc or a comment
+command="$(command_code "$command")"
 
 find_program_dirs gh "$command" "${start_dir:-$PWD}"
 for dir in "${PROGRAM_DIRS[@]+"${PROGRAM_DIRS[@]}"}"; do

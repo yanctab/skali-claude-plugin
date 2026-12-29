@@ -49,4 +49,19 @@ for command in 'git status' 'just --list | grep sync' 'cat scripts/sync.sh' 'ech
     expect allow worker "$command"
 done
 
+# the sync run as a command, also inside $( ) or after a pipe
+for command in 'echo $(scripts/sync.sh club app)' 'true | ../skali-factory/scripts/sync.sh club app' \
+    $'cat > x <<\'E\'\ntext\nE\njust sync club app --open' 'echo "$(just sync club app)"' \
+    'bash -c "just sync club app --open"' "eval 'scripts/sync.sh club app'" 'sh -c "cd x && just sync club app"' \
+    'eval just sync club app'; do
+    expect refuse worker "$command"
+done
+# its script only edited, read or named
+for command in $'python3 - <<\'E\'\nfrom pathlib import Path\np = Path("scripts/sync.sh")\np.write_text(p.read_text())\nE' \
+    "sed -i 's/a/b/' scripts/sync.sh" 'grep -n main scripts/sync.sh' "python3 -c \"open('scripts/sync.sh').read()\"" \
+    'git add scripts/sync.sh && git commit -m "fix(sync): x; scripts/sync.sh club app"' 'shellcheck scripts/sync.sh' \
+    "echo '(just sync club app)'" $'cat > n.md <<E\njust sync club app --open\nE'; do
+    expect allow worker "$command"
+done
+
 [[ $ERRORS -eq 0 ]] && echo "PASS: all checks" || { echo "FAIL: $ERRORS"; exit 1; }
