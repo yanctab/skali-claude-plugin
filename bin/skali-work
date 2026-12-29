@@ -115,7 +115,10 @@ find_service() {
     # the login that `just dev` of skali-factory makes for the agents
     export GITEA_CLI_CONFIG_DIR="${GITEA_CLI_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/skali-factory/gt}"
     export GITEA_CLI_NO_UPDATE_NOTIFIER=1
-    gt --version 2> /dev/null | grep -q '^https://gitea.com/gitea/cli/' ||
+    # read all of it first: grep -q stops at the match, gt can then die of
+    # SIGPIPE, and pipefail would call it missing
+    local version
+    version="$(gt --version 2> /dev/null)" && grep -q '^https://gitea.com/gitea/cli/' <<< "$version" ||
         fail "origin is on Gitea, but gt, its CLI, is missing: run just setup in skali-factory"
     # an address for git over SSH does not say where the API is; gt then
     # takes the Gitea it is logged in to

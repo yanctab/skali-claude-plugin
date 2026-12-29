@@ -21,7 +21,8 @@ command -v just > /dev/null 2>&1 || exit 0
 recipes="$(just --summary 2> /dev/null)" || exit 0
 
 has_recipe() {
-    tr ' ' '\n' <<< "$recipes" | grep -qx -- "$1"
+    # --summary names the recipes on one line, with spaces between them
+    [[ " $recipes " == *" $1 "* ]]
 }
 
 file=""

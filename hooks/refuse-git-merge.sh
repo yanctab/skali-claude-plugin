@@ -20,7 +20,7 @@ command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')"
 # Match `git merge` as a whole token: not git merge-base, git merge-tree, etc.
 # Regex: preceded by start-of-string or whitespace/semicolon/pipe/ampersand,
 #        then `git` whitespace `merge`, then end-of-string or whitespace.
-if ! printf '%s' "$command" | grep -qE '(^|[[:space:];&|])git[[:space:]]+merge([[:space:]]|$)'; then
+if ! grep -qE '(^|[[:space:];&|])git[[:space:]]+merge([[:space:]]|$)' <<< "$command"; then
     exit 0
 fi
 

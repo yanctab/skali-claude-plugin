@@ -70,6 +70,20 @@ git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
 
 check_criterion "it finds the repo on GitHub" '[ "$(work where)" = "github club/app" ]'
 
+# gt says who it is on its first line and may still be writing when that is read
+cat > "$WORK/bin/gt" << 'FAKE'
+#!/bin/bash
+echo "https://gitea.com/gitea/cli/releases/tag/v2.3.0"
+head -c 200000 /dev/zero | tr '\0' x
+FAKE
+chmod +x "$WORK/bin/gt"
+service gitea
+git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
+check_criterion "gt is found when it writes more after the line that names it" '[ "$(work where)" = "gitea club/app, features and stories in club/plan" ]'
+service github
+git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
+rm "$WORK/bin/gt"
+
 # features and stories
 maintainer ""
 check_criterion "a feature is an issue with a PRD: title, and says that it is unassigned" \

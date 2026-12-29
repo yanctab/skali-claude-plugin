@@ -69,6 +69,16 @@ check_criterion 'gh pr merge 42 --rebase exits non-zero' \
 check_criterion 'gh pr merge 42 --rebase stderr mentions --squash' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh pr merge 42 --rebase\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q -- '--squash'"
 
+# A long command: the hook still reads the match when much follows it
+long_command() { # <first line>
+    { echo "$1"; head -c 200000 /dev/zero | tr '\0' x; } |
+        jq -Rs '{tool_name: "Bash", tool_input: {command: .}}'
+}
+check_criterion 'a long command with a pull request merge and no --squash exits 2' \
+    "long_command 'gh pr merge 42' | bash '$HOOK_ABS' 2>/dev/null; [ \$? -eq 2 ]"
+check_criterion 'a long command with a squash merge of a pull request exits 0' \
+    "long_command 'gh pr merge 42 --squash' | bash '$HOOK_ABS'; [ \$? -eq 0 ]"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All hooks-refuse-non-squash tests passed."

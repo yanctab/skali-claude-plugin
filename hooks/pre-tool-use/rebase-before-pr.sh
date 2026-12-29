@@ -23,7 +23,7 @@ if [[ -z "$command" ]]; then
 fi
 
 # Only gate on opening a pull request
-if ! printf '%s' "$command" | grep -qE '^(gh|skali-work)[[:space:]]+pr[[:space:]]+create\b'; then
+if ! grep -qE '^(gh|skali-work)[[:space:]]+pr[[:space:]]+create\b' <<< "$command"; then
     exit 0
 fi
 

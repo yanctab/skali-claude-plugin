@@ -57,6 +57,14 @@ check_criterion 'git merge-tree exits 0 (not falsely blocked)' \
 check_criterion 'git status exits 0 silently' \
     "output=\$(echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git status\"}}' | bash '$HOOK_ABS'); [ \$? -eq 0 ] && [ -z \"\$output\" ]"
 
+# A long command: the hook still refuses when much follows the match
+long_command() { # <first line>
+    { echo "$1"; head -c 200000 /dev/zero | tr '\0' x; } |
+        jq -Rs '{tool_name: "Bash", tool_input: {command: .}}'
+}
+check_criterion 'a long command that merges exits 2' \
+    "long_command 'git merge main' | bash '$HOOK_ABS' 2>/dev/null; [ \$? -eq 2 ]"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All hooks-refuse-merge tests passed."

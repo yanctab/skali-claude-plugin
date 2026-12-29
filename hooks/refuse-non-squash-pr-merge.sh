@@ -18,12 +18,12 @@ payload="$(cat)"
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')"
 
 # If the command does not contain `gh pr merge`, pass through silently
-if ! printf '%s' "$command" | grep -qE '(^|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
+if ! grep -qE '(^|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' <<< "$command"; then
     exit 0
 fi
 
 # Check whether --squash appears as a standalone argument (not --squash-commit or similar)
-if printf '%s' "$command" | grep -qE '(^|[[:space:]])--squash([[:space:]]|$)'; then
+if grep -qE '(^|[[:space:]])--squash([[:space:]]|$)' <<< "$command"; then
     exit 0
 fi
 
