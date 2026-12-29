@@ -541,8 +541,12 @@ write_check() { # <state> <words>
 }
 end_check() { # also when it is stopped half-way
     [[ -z "$check_running" ]] || write_check error stopped || true
-    git worktree remove --force "$check_folder/repo" 2> /dev/null || true
-    rm -rf "$check_folder"
+    if [[ -n "$check_folder" ]]; then
+        git worktree remove --force "$check_folder/repo" 2> /dev/null || true
+        rm -rf "$check_folder"
+    fi
+    git update-ref -d refs/skali-check/main || true
+    git update-ref -d refs/skali-check/pull || true
 }
 gitea_pr_check() { # <url>
     local pull step log
@@ -553,12 +557,17 @@ gitea_pr_check() { # <url>
     # one at a time: tests can share ports and databases
     exec 9> "$(git rev-parse --git-common-dir)/skali-check.lock"
     flock 9
-    git fetch --quiet origin main
-    check_main="$(git rev-parse FETCH_HEAD)"
-    git fetch --quiet origin "refs/pull/${1##*/}/head"
-    check_commit="$(git rev-parse FETCH_HEAD)"
-    check_folder="$(mktemp -d)" check_running=yes
+    check_folder="" check_running=""
     trap end_check EXIT
+    # refs of its own, not FETCH_HEAD: any other fetch in this folder writes that
+    git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" \
+        "+refs/pull/${1##*/}/head:refs/skali-check/pull"
+    check_main="$(git rev-parse refs/skali-check/main)"
+    check_commit="$(git rev-parse refs/skali-check/pull)"
+    # a pass would say that main was tested, without the pull request's work
+    [[ "$check_main" != "$check_commit" ]] ||
+        fail "main and the commit of $1 are both $check_main: nothing was checked"
+    check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
     if ! git -C "$check_folder/repo" merge --quiet --squash "$check_commit" > "$check_folder/log" 2>&1; then
