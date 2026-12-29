@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -21,6 +21,11 @@ while you are not looking. But read only what the question needs, and once:
 - Never check in a loop, on a timer or with `sleep`, for CI, a merge or a
   session. The sessions write to you when something has changed; end your
   turn and wait for that.
+
+After a restart, read `skali-work session list` first: it is the record of
+what you gave each session, with the state of that work now. It is a file
+on this machine that you keep, see step 3, so check it against what the
+sessions and the board say.
 
 The whole list:
 
@@ -94,6 +99,11 @@ After the developer's yes, send each session one message:
 - Ask it to tell you when a pull request is open, when it is merged, when
   it is stuck, and when its PRD has no ready slice left.
 
+Record what you gave out: `skali-work session set <session> <story or PR> --next <story>...`,
+with the name ListAgents gives, the story or pull request it works on now,
+and the stories that come after it. For a PRD, those are its first slice
+and then the other ones in order. A `set` replaces what the session had.
+
 A session that already works on something finishes that first. Its work
 is not finished while one of its pull requests is open: a draft that waits
 for CI, a tester or an answer can still need a fix. Give it no new work
@@ -109,7 +119,10 @@ session asks the developer itself. Never ask for `--no-wait`.
 ## Step 4 — Keep it going
 
 The developer wants to know at any time what each session works on. When
-a session reports, or the developer asks, go back to step 1 and show:
+a session reports, or the developer asks, go back to step 1. When a session
+has started another story, opened a pull request or finished its work,
+update the record first: `set` again, or `skali-work session free <session>`
+when it has nothing left. Then show:
 
 | Session | PRD | Now | Done | Waits for |
 |---|---|---|---|---|

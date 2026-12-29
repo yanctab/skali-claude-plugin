@@ -26,6 +26,10 @@
 #   skali-work pr draft <url>                  a draft again
 #   skali-work pr state <url>                  OPEN, MERGED or CLOSED
 #   skali-work pr merged <url>                 moves its story to "To test"
+#   skali-work session set <name> <story or PR> [--next <story>...]
+#                                              records what a session works on
+#   skali-work session free <name>             clears it
+#   skali-work session list                    each session and its state, as a table
 #
 # "create" prints the URL, and what could not be done on stderr.
 #
@@ -67,6 +71,13 @@
 # "pr ready" is refused unless the checks passed and there are no conflicts.
 # On GitHub the checks are its CI. On Gitea they are "pr check", which writes
 # its result on the commit; it runs in a clone of the pull request's repo.
+#
+# "session" keeps what each of the developer's sessions works on in
+# ~/.local/share/skali/sessions.json, not in the service: all agents use one
+# account there, so it cannot tell the sessions apart. "session list" reads
+# the state of the work from the service: not started, in progress, PR in
+# review, check passed, to test or done. A session that "claude agents" no
+# longer lists is gone.
 #
 # Only Gitea has a board: "story pass" and "story fail" are refused on GitHub,
 # where a slice closes with its merge.
@@ -720,6 +731,196 @@ pr_ready() { # <url>
     "${service}_ask_review" "$1"
 }
 
+# --- what each session works on ----------------------------------------------
+
+sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
+pull_url='^https?://[^ ]+/pulls?/[0-9]+/?$'
+
+# Prints the address of a story, from its number or address.
+story_url() { # <ref>
+    local number address
+    # a command substitution does not stop at a failure inside it
+    number="$(issue_number "$1")" || exit
+    if [[ "$1" == http* ]]; then
+        local url="${1%%#*}"
+        echo "${url%/}"
+    elif [[ "$service" == github ]]; then
+        echo "https://github.com/$repo/issues/$number"
+    else
+        # Gitea says itself where it is: origin can use SSH
+        address="$(gt api "repos/$plan" --jq .html_url)" || exit
+        echo "$address/issues/$number"
+    fi
+}
+
+# Runs <jq filter> on the record and writes the result back, one at a time.
+change_record() { # <jq arguments...>
+    local new
+    mkdir -p "${sessions_file%/*}"
+    exec 8> "$sessions_file.lock"
+    flock 8
+    [[ -s "$sessions_file" ]] || echo '{}' > "$sessions_file"
+    new="$(mktemp "$sessions_file.XXXXXX")"
+    if ! jq "$@" "$sessions_file" > "$new"; then
+        rm -f "$new"
+        fail "the record of the sessions cannot be read: $sessions_file. Nothing was changed."
+    fi
+    mv "$new" "$sessions_file"
+}
+
+session_set() { # <name> <story or PR> [--next <story>...]
+    local name now next=() more=false ref url
+    [[ $# -ge 2 && -n "$2" ]] || usage
+    name="$1" now="$2"
+    shift 2
+    if [[ "$now" =~ $pull_url ]]; then
+        if [[ "$service" == github ]]; then
+            [[ "$now" == https://github.com/*/pull/* ]] || fail "not a pull request on GitHub: $now" 2
+        else
+            [[ "$now" == */pulls/* && "$now" != https://github.com/* ]] || fail "not a pull request on Gitea: $now" 2
+        fi
+        now="${now%/}"
+    else
+        now="$(story_url "$now")"
+    fi
+    while [[ $# -gt 0 ]]; do
+        if [[ "$1" == --next ]]; then
+            [[ $# -ge 2 && "$2" != --next ]] || fail "--next needs a story" 2
+            more=true
+        else
+            $more || fail "unknown argument: $1" 2
+            url="$(story_url "$1")"
+            next+=("$url")
+        fi
+        shift
+    done
+    ref="$(printf '%s\n' "${next[@]+"${next[@]}"}" | jq -R . | jq -cs 'map(select(. != ""))')"
+    change_record --arg name "$name" --arg now "$now" --argjson next "$ref" '.[$name] = {now: $now, next: $next}'
+}
+
+session_free() { # <name>
+    [[ $# -eq 1 ]] || usage
+    if ! jq -e --arg name "$1" 'has($name)' "$sessions_file" > /dev/null 2>&1; then
+        # a damaged record is for change_record to report
+        [[ -s "$sessions_file" ]] && ! jq . "$sessions_file" > /dev/null 2>&1 ||
+            { echo "skali-work: nothing was recorded for $1" >&2; return 0; }
+    fi
+    change_record --arg name "$1" 'del(.[$name])'
+}
+
+# Prints the state of the pull request that "pr view" gave.
+pull_state() { # <view JSON>
+    jq -r 'if .state == "OPEN" then (if .checks == "passed" then "check passed" else "PR in review" end)
+        else .state | ascii_downcase end' <<< "$1"
+}
+
+gitea_state() { # <address of a story or a pull request>
+    local view issue pr pulls place plan number
+    if [[ "$1" =~ /pulls/[0-9]+$ ]]; then
+        view="$(gitea_pr_view "$1")"
+        # the story of a merged one is what is tested
+        if [[ "$(jq -r .state <<< "$view")" == MERGED &&
+            "$(jq -r '.body // "" | gsub("\r"; "")' <<< "$view")" =~ (^|$'\n')For\ ([^ #]+/plan)#([0-9]+)($'\n'|$) ]]; then
+            issue="$(gt api "repos/${BASH_REMATCH[2]}/issues/${BASH_REMATCH[3]}")"
+            jq -r 'if .state == "closed" then "done" else "to test" end' <<< "$issue"
+        else
+            pull_state "$view"
+        fi
+        return
+    fi
+    [[ "$1" =~ /([^/]+/plan)/issues/([0-9]+)$ ]] || fail "not a story: $1"
+    plan="${BASH_REMATCH[1]}" number="${BASH_REMATCH[2]}"
+    issue="$(gt api "repos/$plan/issues/$number")"
+    if [[ "$(jq -r .state <<< "$issue")" == closed ]]; then
+        echo "done"
+        return
+    fi
+    pulls="$(pulls_of "$number")"
+    pr="$(jq -r '[.[] | select(.state == "OPEN") | .url][0] // empty' <<< "$pulls")"
+    if [[ -n "$pr" ]]; then
+        view="$(gitea_pr_view "$pr")"
+        pull_state "$view"
+        return
+    fi
+    find_board
+    place="$(places | jq -r --arg n "$number" '.[$n] // "todo"')"
+    case "$place" in
+        to-test | done) echo "to test" ;;
+        todo) echo "not started" ;;
+        # merged, and nobody has moved it on the board
+        *) jq -r 'if any(.state == "MERGED") then "to test" else "in progress" end' <<< "$pulls" ;;
+    esac
+}
+
+# GitHub has no board and no "To test": a merge closes the story.
+github_state() { # <address of a story or a pull request>
+    local view pr state
+    if [[ "$1" =~ /pull/[0-9]+$ ]]; then
+        view="$(github_pr_view "$1")"
+        pull_state "$view"
+        return
+    fi
+    [[ "$1" =~ ^https://github.com/([^/]+/[^/]+)/issues/([0-9]+)$ ]] || fail "not a story: $1"
+    state="$(gh issue view "$1" --json state --jq .state)"
+    if [[ "$state" == CLOSED ]]; then
+        echo "done"
+        return
+    fi
+    pr="$(gh pr list -R "${BASH_REMATCH[1]}" --state open --limit 200 --json url,body |
+        jq -r --arg n "${BASH_REMATCH[2]}" \
+            '[.[] | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b")) | .url][0] // empty')"
+    if [[ -n "$pr" ]]; then
+        view="$(github_pr_view "$pr")"
+        pull_state "$view"
+    else
+        echo "in progress"
+    fi
+}
+
+state_of() { # <address>
+    local of=gitea
+    [[ "$1" != https://github.com/* ]] || of=github
+    [[ "$of" == "$service" ]] || fail "$1 is on $of: run this in a repo there to see its state"
+    "${service}_state" "$1"
+}
+
+session_list() {
+    local record="[]" running="" entry name now state code
+    if [[ -s "$sessions_file" ]]; then
+        record="$(jq -c 'to_entries | sort_by(.key)' "$sessions_file")" ||
+            fail "the record of the sessions cannot be read: $sessions_file"
+    fi
+    if [[ "$record" == "[]" ]]; then
+        echo "No session has work recorded."
+        return
+    fi
+    running="$(claude agents --json | jq -c 'map(.name)')" || {
+        running=""
+        echo "skali-work: cannot tell which sessions run, so none is shown as gone" >&2
+    }
+    printf '| Session | Now | State | Next |\n|---|---|---|---|\n'
+    while read -r entry; do
+        name="$(jq -r .key <<< "$entry")"
+        now="$(jq -r .value.now <<< "$entry")"
+        if [[ -n "$running" ]] && ! jq -e --arg name "$name" 'any(. == $name)' <<< "$running" > /dev/null; then
+            state=gone
+        else
+            # not after "||", which would let the function go on after a failure
+            set +e
+            state="$(set -e; state_of "$now")"
+            code=$?
+            set -e
+            [[ $code -eq 0 ]] || state=unknown
+        fi
+        jq -r --arg state "$state" '
+            def link: . as $url
+                | (capture("/(?<repo>[^/]+)/pulls?/(?<n>[0-9]+)$") // {repo: "", n: ($url | split("/")[-1])})
+                | "[\(.repo)#\(.n)](\($url))";
+            "| \(.key | gsub("\\|"; "\\|")) | \(.value.now | link) | \($state) | \(.value.next | map(link) | join(", ")) |"' \
+            <<< "$entry"
+    done < <(jq -c '.[]' <<< "$record")
+}
+
 # --- the commands ------------------------------------------------------------
 
 [[ $# -ge 1 ]] || usage
@@ -772,6 +973,10 @@ case "$service $command" in
     "github feature list") "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../scripts/list-prds.sh" ;;
     "gitea feature list") gitea_feature_list ;;
     *" feature stories") feature="$1"; "${service}_stories" ;;
+
+    *" session set") session_set "$@" ;;
+    *" session free") session_free "$@" ;;
+    *" session list") session_list ;;
 
     *" story create")
         read_options "$@"
