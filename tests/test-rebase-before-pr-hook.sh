@@ -185,6 +185,21 @@ check_criterion 'case (d): stderr names the conflicting file' \
 check_criterion 'case (d): the hook leaves the branch and working tree untouched' \
     "cd '$TMPDIR_D' && [ \"\$(git branch --show-current)\" = feat/conflicting ] && [ -z \"\$(git status --porcelain)\" ] && [ \"\$(cat shared.txt)\" = branch ]"
 
+# Case (e): only a pull request that the shell opens is gated
+expect() { # <0 or 2> <command>
+    local code=0
+    jq -n --arg c "$2" '{tool_input: {command: $c}}' | (cd "$TMPDIR_D" && bash "$HOOK_ABS") > /dev/null 2>&1 || code=$?
+    check_criterion "case (e), exit $1: ${2//$'\n'/\\n}" "[ $code -eq $1 ]"
+}
+for command in 'skali-work pr create --title x' 'git status && gh pr create --title x' \
+    'url=$(skali-work pr create --title x)' 'bash -c "gh pr create"' 'GH_TOKEN=x gh pr create'; do
+    expect 2 "$command"
+done
+for command in $'cat > t.sh <<E\ngh pr create --title x\nE' $'echo "text\ngh pr create"' \
+    $'git commit -m "fix: x\n\nskali-work pr create"' 'echo "a && gh pr create"'; do
+    expect 0 "$command"
+done
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All rebase-before-pr hook tests passed."

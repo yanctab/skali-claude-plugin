@@ -79,6 +79,32 @@ check_criterion 'a long command with a pull request merge and no --squash exits 
 check_criterion 'a long command with a squash merge of a pull request exits 0' \
     "long_command 'gh pr merge 42 --squash' | bash '$HOOK_ABS'; [ \$? -eq 0 ]"
 
+# Only a pull request merge that the shell runs is looked at, and --squash
+# must be a word of that same command
+expect() { # <0 or 2> <command>
+    local code=0
+    jq -n --arg c "$2" '{tool_input: {command: $c}}' | bash "$HOOK_ABS" > /dev/null 2>&1 || code=$?
+    check_criterion "exit $1: ${2//$'\n'/\\n}" "[ $code -eq $1 ]"
+}
+
+for command in 'git fetch && gh pr merge 5' 'true; gh pr merge 5' 'echo y | gh pr merge 5' 'x=$(gh pr merge 5)' \
+    'echo "$(gh pr merge 5)"' 'echo `gh pr merge 5`' 'env GH_TOKEN=x gh pr merge 5' 'GH_TOKEN="a b" gh pr merge 5' \
+    '/usr/bin/gh pr merge 5' 'if gh pr merge 5; then echo; fi' 'eval "gh pr merge 5"' 'bash -c "gh pr merge 5"' \
+    'gh pr merge 5 && echo --squash' 'gh pr merge 5 --squash && gh pr merge 6' 'gh pr merge 5 # --squash' \
+    'gh pr merge 5 --body "use --squash"' "gh pr merge 5 -t 'a; --squash'" 'gh pr merge $(echo --squash)' \
+    $'cat > n <<E\n--squash\nE\ngh pr merge 5'; do
+    expect 2 "$command"
+done
+
+for command in 'gh pr merge 5 "--squash"' 'gh pr merge $(cat n) --squash' 'gh pr merge ${PR} --squash' \
+    'gh pr merge `cat n` --squash' 'gh pr merge 5 2>&1 --squash' $'gh pr merge 5 \\\n  --squash' \
+    'gh pr merge 5 --squash --body "$(cat <<E\ntext\nE\n)"' 'eval "gh pr merge 5 --squash"' \
+    $'cat > t.sh <<\'E\'\ngh pr merge 5\nE' 'echo "gh pr merge 5"' "grep -n 'x; gh pr merge' README.md" \
+    'skali-work pr create --title "fix: x" --body "gh pr merge needs it"' $'git commit -m "fix: x\n\ngh pr merge 5"' \
+    'ls # gh pr merge 5' 'cat docs/gh pr merge.md'; do
+    expect 0 "$command"
+done
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All hooks-refuse-non-squash tests passed."

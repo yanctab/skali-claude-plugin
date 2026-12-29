@@ -17,15 +17,21 @@ payload="$(cat)"
 # Extract tool_input.command; empty string if absent
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')"
 
-# If the command does not contain `gh pr merge`, pass through silently
-if ! grep -qE '(^|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' <<< "$command"; then
-    exit 0
-fi
+[[ "$command" == *merge* ]] || exit 0
 
-# Check whether --squash appears as a standalone argument (not --squash-commit or similar)
-if grep -qE '(^|[[:space:]])--squash([[:space:]]|$)' <<< "$command"; then
-    exit 0
-fi
+# shellcheck source=lib/command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/command-code.sh"
 
-echo "Refusing: this repo requires squash merges. Re-run with 'gh pr merge --squash' (optionally with --delete-branch)." >&2
-exit 2
+# --squash as a word of its own (not --squash-commit or similar)
+squash='(^|[[:space:]])--squash([[:space:]<>}]|$)'
+
+# each `gh pr merge` that the shell runs needs --squash among its own words
+while IFS= read -r run; do
+    [[ -n "$run" ]] || continue
+    if [[ ! "$run" =~ $squash ]]; then
+        echo "Refusing: this repo requires squash merges. Re-run with 'gh pr merge --squash' (optionally with --delete-branch)." >&2
+        exit 2
+    fi
+done <<< "$(runs_of "$command" 'gh[[:space:]]+pr[[:space:]]+merge')"
+
+exit 0

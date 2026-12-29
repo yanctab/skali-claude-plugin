@@ -300,6 +300,10 @@ Hooks stop the mistakes that prose rules do not:
 | rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
 
+The hooks that watch for a command look at what the shell runs, not at a
+word in quoted text, a heredoc or a comment. They are guard rails, not a
+sandbox: a command fed to a shell through a heredoc or a pipe is not seen.
+
 Issues that skills file (PRDs and slices) are assigned to the maintainer by
 name, never to whoever is logged in. Without the name they are left
 unassigned, and the skill says so.

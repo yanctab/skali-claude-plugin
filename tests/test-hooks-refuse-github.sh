@@ -46,7 +46,8 @@ done
 # the text of eval and of a shell's -c is run, also within each other
 for command in 'eval "gh pr list"' "eval 'gh pr list'" 'eval gh pr list' 'bash -c "gh pr list"' "sh -c 'gh pr list'" \
     'zsh -c "git status && gh pr list"' '/bin/bash -lc "gh api user"' 'env X=1 bash -c "gh pr list"' \
-    'bash -c "echo a; eval \"gh pr list\""' "bash -c 'sh -c \"gh pr list\"'" 'x=$(bash -c "gh pr list")'; do
+    'bash -c "echo a; eval \"gh pr list\""' "bash -c 'sh -c \"gh pr list\"'" 'x=$(bash -c "gh pr list")' \
+    $'bash <<\'E\'\ngh pr list\nE' 'timeout 5 bash -c "gh pr list"' 'echo "gh pr list" | bash' 'bash <<< "gh pr list"'; do
     expect 2 gitea "$command"
 done
 for command in 'bash -c "echo gh"' "eval 'echo \"gh pr list\"'" 'bash -n scripts/gh.sh'; do

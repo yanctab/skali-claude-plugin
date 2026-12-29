@@ -22,8 +22,14 @@ if [[ -z "$command" ]]; then
     exit 0
 fi
 
-# Only gate on opening a pull request
-if ! grep -qE '^(gh|skali-work)[[:space:]]+pr[[:space:]]+create\b' <<< "$command"; then
+# Only gate on opening a pull request: a create that the shell runs, not the
+# words in quoted text, a heredoc or a comment
+[[ "$command" == *create* ]] || exit 0
+
+# shellcheck source=../lib/command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/command-code.sh"
+
+if [[ -z "$(runs_of "$command" '(gh|skali-work)[[:space:]]+pr[[:space:]]+create')" ]]; then
     exit 0
 fi
 

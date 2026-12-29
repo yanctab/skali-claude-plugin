@@ -150,6 +150,26 @@ check_in on-feat 2 'git switch main && git push'
 check_in on-feat 2 'cd ../on-main && git push'
 check_in on-feat 2 'git -C ../on-main push'
 
+# A push that the shell runs inside $( ), eval or a shell's -c
+for command in 'x=$(git push origin main)' 'echo "$(git push origin main)"' 'echo `git push origin main`' \
+    'eval "git push origin main"' 'bash -c "git push origin main"' "sh -c 'cd a && git push origin main'" \
+    'eval git push origin main' 'if git push origin main; then echo; fi' 'git push origin $(cat n):main' \
+    'git push origin main &>log' $'echo $\'it\\\'s\' && git push origin main' \
+    'echo "git push origin main" | bash' 'bash <<< "git push origin main"' $'bash <<E\ngit push origin main\nE'; do
+    check_criterion "refused: ${command//$'\n'/\\n}" "[ \"\$(hook_exit \"\$command\")\" -eq 2 ]"
+done
+check_in on-main 2 'x=$(git push)'
+check_in on-main 2 'git push &>log'
+check_in on-feat 0 'git push origin $(git branch --show-current)'
+
+# The words only, in text that the shell does not run
+for command in $'cat > t.sh <<\'E\'\ngit push origin main\nE' 'echo "a && git push origin main"' \
+    'skali-work pr create --title "fix: x" --body "never; git push origin main"' \
+    $'git commit -m "fix: x\n\ngit push origin main"' 'grep -n "x\|git push origin main" README.md' \
+    'ls # ; git push origin main'; do
+    check_criterion "allow: ${command//$'\n'/\\n}" "[ \"\$(hook_exit \"\$command\")\" -eq 0 ]"
+done
+
 # Criterion 3: allow cases — exit 0 with no stdout
 
 # git push to a feature branch

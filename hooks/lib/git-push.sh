@@ -28,11 +28,15 @@
 #                      moved by an earlier cd and by git -C.
 #   GIT_PUSH_DIRS      the folder that the push runs in.
 #
-# The command is split at &&, ||, ;, |, & and line breaks, so a push is
-# found wherever it sits in a chain, and the words of the commands chained
-# with it (such as gh pr create --base main) are not taken as its arguments.
-# The split does not know about quotes: a separator inside a quoted string
-# splits there too.
+# The command is split into its simple commands (simple_commands in
+# command-code.sh), so a push is found wherever it sits in a chain or inside
+# $( ), and the words of the commands chained with it (such as a --base main)
+# are not taken as its arguments. The split does not know about quotes: give
+# these functions what command_code makes of a command, so that a separator
+# in a quoted string does not split, and a heredoc is left out.
+
+# shellcheck source=command-code.sh
+source "$(dirname "${BASH_SOURCE[0]}")/command-code.sh"
 
 # Prints the directory reached from $1 by going to $2. Prints $1 when that
 # directory can't be found, e.g. because $2 holds a variable; with $3 "unknown"
@@ -121,18 +125,14 @@ _find_git() {
     local verb="$1" missing="$2"
     local segments="$3" dir="${4:-$PWD}" switched="" op segment git_dir args branch
 
-    # Join lines continued with a backslash, then split
-    segments="${segments//\\$'\n'/ }"
-    for op in '&&' '||' ';' '|' '&'; do
-        segments="${segments//"$op"/$'\n'}"
-    done
+    segments="$(simple_commands "$segments")"
 
     # A git command, optionally behind env, VAR=value assignments and with
     # git's own -C <dir> and -c <name>=<value> options
     local git_re='^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*git(([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*)[[:space:]]+('"$verb"'|switch|checkout)([[:space:]]|$)'
     local dir_re='[[:space:]]-C[[:space:]]+([^[:space:]]+)'
     local cd_re='^cd[[:space:]]+(.*[^[:space:])}])'
-    local lead_re='^([[:space:]]|[({!]|(then|do|else|exec|command)[[:space:]])+'
+    local lead_re='^([[:space:]]|[({!]|(then|do|else|elif|exec|command|eval|if|while|until|time)[[:space:]])+'
 
     _GIT_ARGS=()
     _GIT_BRANCHES=()
