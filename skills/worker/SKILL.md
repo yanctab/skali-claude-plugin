@@ -34,9 +34,14 @@ When it asks whether you are a worker, answer with the same facts.
 - Run `skali:execute` with the number you got and `--draft`. A PRD goes on
   by itself from slice to slice after each merge.
 - Finish what you have started before you take something new, unless you
-  are asked to stop.
+  are asked to stop. A job is not finished while its pull request is open,
+  also as a draft that waits for CI, a tester or an answer: a fix can still
+  come back. When you are given new work while one is open, tell the
+  orchestrating session so, and wait.
 - Start from the latest `origin/main`, and work only on branches and
   worktrees of your own. Never touch those of another session.
+- One job per worktree: a fix for an open pull request goes on its own
+  branch, in the worktree where you wrote it.
 - Stay away from the files and shared things that the orchestrating
   session says others use. Ask it before you use what exists once per
   machine, such as the local cluster.

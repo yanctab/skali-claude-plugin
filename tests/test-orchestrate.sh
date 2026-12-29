@@ -57,6 +57,14 @@ check_criterion "the tester's round comes once per PRD, before it is closed" \
     "says 'round comes once per PRD, when all its slices are merged and before the PRD is closed.'"
 check_criterion "a PRD is closed only after that round" \
     "says 'can be closed after the tester'"
+check_criterion "a session with an open pull request gets no new work" \
+    "says 'Its work is not finished while one of its pull requests is open' && says 'Give it no new work until that pull request is merged or closed.'"
+check_criterion "a fix goes to the session that wrote the code, in its own worktree" \
+    "says 'A fix goes to the session that wrote the code, in its own worktree: ask that session first whether its worktree is free.'"
+check_criterion "work that cannot wait goes to a free session" \
+    "says 'Work that cannot wait goes to a session that is free, or it waits.'"
+check_criterion "a fault found in a draft goes back by the same rule" \
+    "says 'A fault found in a draft goes back the same way'"
 check_criterion "a single issue gets no round of its own" \
     "says 'A single issue outside a PRD gets no round of its own'"
 check_criterion "what only a person can check goes to the developer" \
