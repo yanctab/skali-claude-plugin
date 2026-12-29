@@ -89,16 +89,18 @@ check_criterion "searches the open issues of the current repo's owner" \
     "grep -q 'user:acme is:issue is:open' '$STUB_DIR/calls'"
 check_criterion "searches closed slices only in repos with an open PRD" \
     "grep -q 'repo:acme/one repo:acme/two is:issue is:closed' '$STUB_DIR/calls'"
-check_criterion "counts only the PRDs" \
-    "has_row '3 open PRD(s) in acme'"
+header='| PRD | Title | Stories | Closed | To test | Being worked on | Left |'
+check_criterion "prints one table with these columns, and nothing else" \
+    "[ \"\$(head -n 1 <<< \"\$OUT\")\" = '$header' ] && ! grep -qv '^|' <<< \"\$OUT\""
 check_criterion "lists the PRDs only, not their slices or other issues" \
-    "! grep -qE 'Check before|Has a PR|Blocker is|By hand|Blocked in words|Open slices\$' <<< \"\$OUT\" && [ \"\$(grep -c '^|' <<< \"\$OUT\")\" -eq 5 ]"
+    "! grep -qE 'Check before|Has a PR|Blocker is|By hand|Blocked in words' <<< \"\$OUT\" && [ \"\$(grep -c '^|' <<< \"\$OUT\")\" -eq 5 ]"
 check_criterion "sorts the PRDs newest first" \
     "[ \"\$(grep -oE '(newer|other repo|older)' <<< \"\$OUT\" | tr '\n' ' ')\" = 'newer other repo older ' ]"
-check_criterion "counts the slices with a pull request, those that can start and those that wait, and escapes a pipe" \
-    "has_row '| newer \\| piped | 1 of 7 | 1 PR open, 3 ready, 2 waiting | 2026-01-03 |'"
+# the merge closes a slice on GitHub, so none of them waits to be tested
+check_criterion "counts the closed slices, those with a pull request and those left, and escapes a pipe" \
+    "has_row '| [one#2](https://github.com/acme/one/issues/2) | newer \\| piped | 7 | 1 | 0 | 1 | 5 |'"
 check_criterion "keeps PRDs with the same number in two repos apart" \
-    "has_row '| other repo | no slices | none |'"
+    "has_row '| other repo | 0 | 0 | 0 | 0 | 0 |'"
 issue one 1 "PRD: x" 2026-01-01 | page 1001 > "$STUB_DIR/open.json"
 OUT="$(run_script)"
 CODE=$?
@@ -115,6 +117,75 @@ CODE=$?
 check_criterion "a failed search fails the script and is not reported as no PRDs" \
     "[ $CODE -ne 0 ] && ! has_row 'No open PRDs'"
 
+# --- Gitea: a stand-in for gt, and a PRD with stories in every state ---
+gitea="$STUB_DIR/gitea"
+mkdir -p "$gitea"
+git -C "$gitea" init -q
+git -C "$gitea" remote add origin http://gitea.test/club/app.git
+echo '{"service": "gitea"}' > "$gitea/.skali.json"
+cat > "$STUB_DIR/gt" <<'STUB'
+#!/bin/bash
+[[ "$1" == --version ]] && { echo "https://gitea.com/gitea/cli/releases/tag/v1"; exit 0; }
+case "$2" in
+    repos/club/plan) echo http://gitea.test/club/plan ;;
+    "repos/club/plan/milestones?"*) cat "$STUB_DIR/milestones.json" ;;
+    "orgs/club/projects?"*) echo '[[{"id": 1, "title": "Stories"}]]' ;;
+    orgs/club/projects/1/columns)
+        echo '[[{"id": 1, "title": "Todo"}, {"id": 2, "title": "In progress"}, {"id": 3, "title": "To test"}, {"id": 4, "title": "Done"}]]' ;;
+    orgs/club/projects/1/columns/*/issues) cat "$STUB_DIR/column-$(cut -d/ -f6 <<< "$2").json" ;;
+    "repos/club/plan/issues?"*) cat "$STUB_DIR/stories.json" ;;
+    "repos/issues/search?type=pulls&state=open&owner=club&"*) cat "$STUB_DIR/pulls.json" ;;
+    *) exit 2 ;;
+esac
+STUB
+chmod +x "$STUB_DIR/gt"
+
+# column <id> <story>...: the stories in a column of the board
+column() {
+    local id="$1"
+    shift
+    printf '%s\n' "$@" | jq -s '[map({number: ., repository: {full_name: "club/plan"}})]' > "$STUB_DIR/column-$id.json"
+}
+# story <number> <milestone> <state>
+story() {
+    jq -n --argjson n "$1" --argjson m "$2" --arg state "$3" '{number: $n, milestone: {id: $m}, state: $state}'
+}
+jq -n '[[{id: 1, title: "Borrow | a book", updated_at: "2026-01-02T00:00:00Z", open_issues: 9, closed_issues: 2},
+    {id: 2, title: "Empty", updated_at: "2026-01-01T00:00:00Z", open_issues: 0, closed_issues: 0}]]' > "$STUB_DIR/milestones.json"
+{
+    story 1 1 closed
+    story 2 1 closed  # closed, whatever the board says
+    story 3 1 open    # in "To test"
+    story 4 1 open    # in "Done", but not closed: still to be tested
+    story 5 1 open    # in "In progress"
+    story 6 1 open    # in "In progress", with a pull request
+    story 7 1 open    # in "Todo", with a pull request
+    story 8 1 open    # in "Todo"
+    story 9 1 open    # not on the board
+    story 10 1 open   # in "Todo": the pull request that names it is not its own
+    story 11 1 open   # in "To test"
+} | jq -s '[.]' > "$STUB_DIR/stories.json"
+column 1 7 8 10
+column 2 2 5 6
+column 3 3 11
+column 4 1 4
+jq -n '[[{body: "Text\r\n\r\nFor club/plan#6\r\n"}, {body: "For club/plan#7"},
+    {body: "Follows For club/plan#10"}, {body: null}]]' > "$STUB_DIR/pulls.json"
+run_gitea() {
+    (cd "$gitea" && PATH="$STUB_DIR:$PATH" GITEA_CLI_CONFIG_DIR="$STUB_DIR/gt-config" "$OLDPWD/bin/skali-work" feature list 2>&1)
+}
+OUT="$(run_gitea)"
+check_criterion "on Gitea it prints the same columns, and nothing else" \
+    "[ \"\$(head -n 1 <<< \"\$OUT\")\" = '$header' ] && ! grep -qv '^|' <<< \"\$OUT\""
+check_criterion "counts stories closed, to test, being worked on and left, which add up to all of them" \
+    "has_row '| [F1](http://gitea.test/club/plan/milestone/1) | Borrow \\| a book | 11 | 2 | 3 | 3 | 3 |'"
+check_criterion "a PRD without stories" \
+    "has_row '| Empty | 0 | 0 | 0 | 0 | 0 |'"
+
+echo '[[]]' > "$STUB_DIR/milestones.json"
+OUT="$(run_gitea)"
+check_criterion "says so when there are no PRDs on Gitea" "[ \"\$OUT\" = 'No open PRDs in club.' ]"
+
 check_criterion "the skill runs the script" \
     "grep -qxF 'skali-work feature list' skills/list-prds/SKILL.md && grep -qF '/../scripts/list-prds.sh' bin/skali-work"
 check_criterion "the command includes the skill" \
@@ -125,6 +196,17 @@ for f in skills/list-prds/SKILL.md commands/list-prds.md; do
 done
 check_criterion "Claude may invoke the command itself" \
     "! grep -q 'disable-model-invocation' commands/list-prds.md"
+
+# the text of a file on one line, so that a phrase may wrap
+says() { tr -s '\n ' ' ' < "$1" | grep -qF -- "$2"; }
+columns='how many stories it has, and how many are closed, to test, being worked on and left'
+
+check_criterion "the skill shows the table without adding details" \
+    "says skills/list-prds/SKILL.md '$columns' && says skills/list-prds/SKILL.md 'Add no details: no story titles, no repos'"
+check_criterion "the command and the README name the new counts" \
+    "says commands/list-prds.md 'stories each has, closed, to test, being worked on and left' && says README.md '$columns'"
+check_criterion "the orchestrate skill uses the table for the status of the PRDs" \
+    "says skills/orchestrate/SKILL.md 'For the status of the PRDs, show the table of \`skali-work feature list\` as it is'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then
