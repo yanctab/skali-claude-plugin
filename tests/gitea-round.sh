@@ -106,6 +106,10 @@ expect "its body arrives whole, with the line that names its story" \
 expect "an empty body is refused" "the body file is empty" \
     "$(work pr create --title "feat: search" --body-file "$XDG_CONFIG_HOME/empty" --story "$one" 2>&1 | grep -o 'the body file is empty')"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
+work story move 1 todo
+expect "the list counts a story in review as being worked on" "| 3 | 0 | 0 | 1 | 2 |" \
+    "$(work feature list | grep -o '| 3 | .*')"
+work story move 1 in-progress
 expect "it is open" OPEN "$(work pr state "$pr")"
 expect "a story does not move before the merge" refused "$(result work pr merged "$pr")"
 
@@ -234,13 +238,13 @@ work feature create --title "A | pipe" --body-file "$text" > /dev/null
 agent_api PATCH /repos/club/plan/milestones/2 '{"description":"In the milestone"}' > /dev/null
 expect "a feature with its text in the milestone can be read" "In the milestone" "$(work feature view F2 | tail -n 1)"
 list=$(work feature list)
-expect "the list counts the features" "2 open PRD(s) in club" "$(head -n 1 <<< "$list")"
+expect "the list is one table" "| PRD | Title | Stories | Closed | To test | Being worked on | Left |" "$(head -n 1 <<< "$list")"
 listed() { # <part of a row>
     grep -qF -- "$1" <<< "$list" && echo "listed"
 }
 expect "each with its address" listed "$(listed "| [F1]($feature) |")"
-expect "with their stories, and the repos of all of them, done or not" listed "$(listed '| Borrow a book | app, other | 4 of 8 | 4 todo |')"
-expect "a feature without stories" listed "$(listed '| A \| pipe | – | no slices | none |')"
+expect "with how many stories it has and where they are" listed "$(listed '| Borrow a book | 8 | 4 | 0 | 0 | 4 |')"
+expect "a feature without stories" listed "$(listed '| A \| pipe | 0 | 0 | 0 | 0 | 0 |')"
 expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
 [[ $errors -eq 0 ]] || exit 1

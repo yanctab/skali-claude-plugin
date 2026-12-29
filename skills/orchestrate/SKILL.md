@@ -27,7 +27,9 @@ The whole list:
 - `skali-work where` says whether this repo is on GitHub or on Gitea. The
   other `skali-work` commands are the same on both. On Gitea a PRD is a
   feature (`F3`) and a slice a story, and a story has a place on the board.
-- `skali-work feature list` for the open PRDs. It does not list slices.
+- `skali-work feature list` for the open PRDs: one table with how many
+  stories (slices) each has, closed, to test, being worked on and left. It does
+  not list slices.
   `skali-work feature stories <PRD>` gives those of one PRD, with their
   status: only for a PRD that a session works on or that you want to
   propose, never for all of them. `skali-work feature view` and
@@ -112,7 +114,8 @@ a session reports, or the developer asks, go back to step 1 and show:
 | Session | PRD | Now | Done | Waits for |
 |---|---|---|---|---|
 
-Above it, say what changed. Below it, list the pull requests to merge,
+For the status of the PRDs, show the table of `skali-work feature list` as it
+is, without adding details. Above the session table, say what changed. Below it, list the pull requests to merge,
 with links, never a draft among them, and the other things only the
 developer can do. When a session is free, suggest its next PRD and ask.
 
