@@ -11,6 +11,9 @@
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]... [--repo <name>]
 #                           [--type story|bug|test]
 #   skali-work story view <ref>
+#   skali-work story comment <ref> --body-file <f> [--attach <file>...]
+#                                              a comment on the story, such as the
+#                                              design that was chosen
 #   skali-work story start <ref>               refused when somebody works on it, or for another repo
 #   skali-work story move <ref> todo|in-progress|to-test|done
 #   skali-work story pass <ref> [--body-file <f>]   tested and good: closes it
@@ -75,8 +78,8 @@
 # --type picks it, "story" by default. `just project` in skali-factory makes these labels. On
 # GitHub the type is not kept.
 #
-# "pr comment" without --body-file says which files it attaches; on GitHub they can only be images
-# and videos, and gh needs its --attach.
+# "pr comment" without --body-file says which files it attaches. For it and "story comment", files
+# on GitHub can only be images and videos, and gh needs its --attach.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 #   checks      passed, failed, running, none, or outdated: main has changed since
@@ -795,35 +798,61 @@ pr_ready() { # <url>
     "${service}_ask_review" "$1"
 }
 
-pr_comment() { # <url> [--body-file <f>] --attach <file>...
-    local url="${1%/}" file flag=--attach names="" attach=() text=""
-    check_pull "$1" "Nothing was done."
-    shift
+# Reads [--body-file <f>] [--attach <file>...] into comment_text and comment_files.
+comment_text="" comment_files=()
+read_comment() {
+    local file
     if [[ "${1:-}" == --body-file ]]; then
         [[ $# -ge 2 && "$2" != --attach && -f "$2" && -r "$2" ]] ||
             fail "--body-file is missing, or the file cannot be read. Nothing was done." 2
-        text="$(cat "$2")"
-        grep -q '[^[:space:]]' <<< "$text" || fail "the body file is empty: $2. Nothing was done." 2
+        comment_text="$(cat "$2")"
+        grep -q '[^[:space:]]' <<< "$comment_text" || fail "the body file is empty: $2. Nothing was done." 2
         shift 2
     fi
-    [[ "${1:-}" == --attach ]] || usage
+    [[ $# -gt 0 ]] || return 0
+    [[ "$1" == --attach ]] || usage
     for file in "$@"; do
         [[ "$file" != --attach ]] || continue
         [[ -f "$file" && -r "$file" ]] || fail "not a file that can be read: $file. Nothing was done." 2
-        attach+=("$file")
-        names+="${names:+, }${file##*/}"
+        comment_files+=("$file")
     done
-    [[ ${#attach[@]} -gt 0 ]] || usage
-    local command=(gh pr comment "$url")
+    [[ ${#comment_files[@]} -gt 0 ]] || usage
+}
+
+post_comment() { # <issue | pr> <url>
+    local file flag=--attach names="" command=(gh "$1" comment "$2")
     if [[ "$service" == gitea ]]; then
-        command=(gt pr comment create "$url")
+        command=(gt "$1" comment create "$2")
         flag=--attachment
     fi
-    command+=(--body "${text:-Attached: $names}")
-    for file in "${attach[@]}"; do
+    for file in "${comment_files[@]+"${comment_files[@]}"}"; do
+        names+="${names:+, }${file##*/}"
+    done
+    command+=(--body "${comment_text:-Attached: $names}")
+    for file in "${comment_files[@]+"${comment_files[@]}"}"; do
         command+=("$flag" "$file")
     done
     "${command[@]}"
+}
+
+pr_comment() { # <url> [--body-file <f>] --attach <file>...
+    local url="${1%/}"
+    check_pull "$1" "Nothing was done."
+    shift
+    read_comment "$@"
+    [[ ${#comment_files[@]} -gt 0 ]] || usage
+    post_comment pr "$url"
+}
+
+story_comment() { # <ref> --body-file <f> [--attach <file>...]
+    local url
+    check_host "$1" "Nothing was done."
+    # a command substitution does not stop at a failure inside it
+    url="$(story_url "$1")" || exit
+    shift
+    [[ "${1:-}" == --body-file ]] || fail "--body-file is missing. Nothing was done." 2
+    read_comment "$@"
+    post_comment issue "$url"
 }
 
 # --- what each session works on ----------------------------------------------
@@ -1202,6 +1231,7 @@ case "$service $command" in
     "gitea pr draft") gt pr ready "$1" --undo > /dev/null ;;
     *" pr create") read_options "$@"; check_pr_title; "${service}_pr_create" ;;
     *" pr comment") pr_comment "$@" ;;
+    *" story comment") story_comment "$@" ;;
     *" pr edit")
         url="$1"
         shift
