@@ -153,6 +153,10 @@ expect "the session list links to the feature and the story, with its state and 
 work session set worker "$pr"
 expect "for a pull request the feature is that of the story it is for" \
     "| worker | [F1]($feature) | [app#1]($pr) | PR open |  |" "$(work session list | tail -n 1)"
+work session set worker "$pr" "$two"
+expect "a session with two pieces of work has a row for each, with its PRD and state" \
+    "| worker | [F1]($feature) | [app#1]($pr) | PR open |  |
+| worker | [F1]($feature) | [#2]($two) | not started |  |" "$(work session list | tail -n 2)"
 work story move 1 todo
 expect "the list counts a story in review as being worked on" "| 3 | 0 | 0 | 1 | 2 |" \
     "$(work feature list | grep -o '| 3 | .*')"

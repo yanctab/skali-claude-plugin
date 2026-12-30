@@ -17,7 +17,10 @@ skali-work session list
 
 It prints one table from the record that the orchestrating session keeps:
 each session, the PRD of what it works on now, the story or pull request it
-works on, the state of that, and what comes next. The record is `~/.local/share/skali/sessions.json`, or
+works on, the state of that, and what comes next. A session with several
+pieces of current work has one row for each piece of work, with its name
+repeated: PRD, Now and State are those of that piece, and what comes next
+stands on the first row of the session only. The record is `~/.local/share/skali/sessions.json`, or
 `$XDG_DATA_HOME/skali/sessions.json` when `XDG_DATA_HOME` is set. PRD is
 the PRD of that work, of the story or of the story that the pull request is
 for, as a short id with a link: the feature on Gitea, such as F9, the issue

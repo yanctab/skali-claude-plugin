@@ -109,15 +109,18 @@ implements or merges.
 
 It keeps a record of what each session works on, so that a restart does not
 lose it: `skali-work session set` writes what one works on now and what comes
-next, and `skali-work session free` clears it. `set` refuses an address that
-is not on the repo's Gitea or GitHub, and a story or pull request that does
-not exist. The record is a file on your machine,
+next, more than one story or pull request when it has several
+(`session set <name> <ref> <ref>... --next <story>...`), and `skali-work
+session free` clears it. `set` refuses an address that is not on the repo's
+Gitea or GitHub, and a story or pull request that does not exist. The record is a file on your machine,
 `~/.local/share/skali/sessions.json`, or
 `$XDG_DATA_HOME/skali/sessions.json` when `XDG_DATA_HOME` is set, not in
 GitHub or Gitea: all agents use one account there, so it cannot tell the
 sessions apart.
 
 **`/skali:list-sessions`** shows that record as one table: Session, PRD, Now, State and Next.
+A session with several pieces of current work has one row for each piece of work,
+with its name repeated and what comes next on the first row only.
 PRD is the PRD of what the session works on now: the feature of the story,
 or of the story that the pull request is for, from its `For <project>/plan#N`
 line, as a short id with a link, such as F9. On GitHub it is the issue under

@@ -37,6 +37,10 @@ check_criterion "a single issue may also go to a session" \
     "says 'A single issue may also go to a session'"
 check_criterion "PRDs that change the same files do not run together" \
     "says 'Two PRDs that change the same files go after each other'"
+check_criterion "it records every piece of work a session has open, also in another PRD" \
+    "says '\`skali-work session set <session> <story or PR>... --next <story>...\`' &&
+     says 'name each of them, also when they are of different PRDs' &&
+     says 'to add or drop one, give the whole list again'"
 check_criterion "the developer approves before the sessions are told" \
     "says 'After the developer'\''s yes, send each session one message'"
 check_criterion "it passes on only what the developer approved" \
