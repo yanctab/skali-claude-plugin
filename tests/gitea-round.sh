@@ -243,6 +243,28 @@ expect "a check from before the last merge is outdated" "outdated refused" \
 expect "the check finds a conflict with main" "refused failed yes" \
     "$(result work pr check "$other") $(view "$other" '"\(.checks) \(.conflicts)"')"
 
+# --- questions to the developer ---
+expect "without a question the list says so" "No open questions." "$(work question list)"
+printf 'Context: built, see %s\nOptions: a / b. Recommended: a\nQuestion: a or b?\n' "$other" > "$XDG_CONFIG_HOME/question"
+expect "a question is added to a draft, and to a story" "app#${other##*/}-Q1 plan#1-Q1" \
+    "$(work question add "$other" --title "which one" --body-file "$XDG_CONFIG_HOME/question") $(work question add "$base/club/plan/issues/1" --title "for the story" --body-file "$XDG_CONFIG_HOME/question")"
+expect "both are listed, with what they are about" \
+    "app#${other##*/} Q1: which one|About: pull request \"feat: other\", $other|plan#1 Q1: for the story|About: story \"Search\", $base/club/plan/issues/1" \
+    "$(work question list | grep -E '^(app#|plan#|About:)' | paste -sd '|')"
+expect "one is shown in full" "Options: a / b. Recommended: a" "$(work question view "app#${other##*/}-Q1" | grep '^Options:')"
+work pr edit "$other" --title "feat: other" --body-file "$text" > /dev/null
+expect "a new description keeps the question" listed "$(work question list | grep -q "^app#" && echo listed)"
+echo "Take b." > "$XDG_CONFIG_HOME/answer"
+work question answer "$other" Q1 --body-file "$XDG_CONFIG_HOME/answer"
+expect "an answered one is no longer listed, and a draft stays a draft" "plan#1 true" \
+    "$(work question list | grep -oE '^[a-z]+#[0-9]+' | paste -sd ' ') $(view "$other" .draft)"
+expect "it keeps its answer and the question" "app#${other##*/} Q1 (answered): which one|Answer: Take b." \
+    "$(work question view "app#${other##*/}-Q1" | grep -E '^(app#|Answer:)' | paste -sd '|')"
+work question answer "$base/club/plan/issues/1" Q1 --body-file "$XDG_CONFIG_HOME/answer"
+expect "a story takes an answer too" "No open questions." "$(work question list)"
+expect "an answer is not written on another host" refused \
+    "$(result work question answer http://elsewhere.example/club/plan/issues/1 Q1 --body-file "$XDG_CONFIG_HOME/answer")"
+
 # --- a story for another repo ---
 away=$(work story create --feature F1 --title "Elsewhere" --body-file "$text" --repo other)
 expect "a story can be for another repo" '["other",false]' "$(stories '.[] | select(.title == "Elsewhere") | [.repo, .here]')"

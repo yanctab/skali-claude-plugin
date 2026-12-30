@@ -133,6 +133,32 @@ session a name of its own. Run it in a repo of the project: work on the other
 service is shown as unknown. Why a state is unknown, or a PRD could not be
 read, is said below the table.
 
+**`/skali:open [id]`** lists the questions that wait on you, of every open
+pull request and story of the organisation: each as `app#3 Q1: <summary>`,
+with the pull request or story and its link, what was built or found, and the
+question. With an id, such as `/skali:open app#3-Q1`, it shows that one in
+full: context, options, recommendation and links. It changes nothing.
+
+A question stands in one place: the section `## Questions` of a pull
+request's description, or of a story's text while there is no pull request.
+
+```
+## Questions
+### Q1: <one line: what it is about>
+Context: <what was built or found, 1-3 lines, with links>
+Options: <a / b>. Recommended: <a, and why>
+Question: <the question>
+```
+
+The agents write one with `skali-work question add <url> --title <summary>
+--body-file <f>`, which numbers it and prints its id. The session you answer
+in records it with `skali-work question answer <url> Q1 --body-file <f>`: the
+heading becomes `### Q1 (answered): …`, a line `Answer:` follows the
+question, and it is no longer listed. Both write only the text, so a title and
+a draft stay, and both refuse an address on another host. A blank line after
+the question ends it, and text in a code block is not read. `skali-work
+question list` and `question view <id>` are what the skill runs.
+
 **`/skali:list-queue`** shows the check queue as one table: `skali-work
 queue list` gives the open pull requests of the organisation by repo, in the
 order they get their check, the ready ones first, then the drafts, oldest
@@ -278,8 +304,8 @@ from its stories.
 
 A pull request is kept current with the same program, on both services.
 `skali-work pr edit <url> --title <t> --body-file <f>` replaces its title and
-description; the line that links it to its story stays, and a draft stays a
-draft. `skali-work pr comment <url> --attach <file>...` adds a comment with
+description; the line that links it to its story stays, so does the section
+`## Questions` when the new description has none, and a draft stays a draft. `skali-work pr comment <url> --attach <file>...` adds a comment with
 the files, such as the screenshots a story asks for. With `--body-file <f>`
 before `--attach`, the text of `<f>` is above them; without it the comment
 names the files. On GitHub these can only
@@ -321,7 +347,7 @@ session reads again when a session writes to it, never on a timer.
 
 These work on both: `planning-session`, `new-prd`, `new-tile`,
 `prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`, `list-queue`, `status`,
-`orchestrate`, `worker`, `tester`, `designer` and `review-pr`. The agent `ci-monitor` and `/skali:try`
+`open`, `orchestrate`, `worker`, `tester`, `designer` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
 ### One folder for a project
@@ -674,6 +700,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |
 | `/skali:list-queue` | Show the open pull requests in the order they get their check, with its state, as one table |
+| `/skali:open [id]` | List the questions that wait on you, with what each is about, or show one in full |
 | `/skali:status` | Show the PRDs, your sessions and the check queue, as tables |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |

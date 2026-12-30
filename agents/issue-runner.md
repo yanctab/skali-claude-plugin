@@ -2,7 +2,7 @@
 name: issue-runner
 description: Implements a single story (a non-PRD issue) using test-driven red-green-refactor cycles. Invoked by /execute with an issue number or URL. Runs the full RED→GREEN loop per acceptance criterion, commits per cycle, and opens a squash-merge PR when every criterion is satisfied. Loads the frontend-design skill itself, so it does frontend work too.
 model: sonnet
-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(skali-work kind *), Bash(skali-work story view *), Bash(skali-work story start *), Agent, Skill
+tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(skali-work kind *), Bash(skali-work story view *), Bash(skali-work story start *), Bash(skali-work question add *), Agent, Skill
 ---
 
 You implement a single story, an issue on GitHub or Gitea, using
@@ -349,6 +349,17 @@ the line that `skali-work` adds to the body.
 
 If the caller gave you `--draft`, pass it on to the pr-creator agent.
 
+**Questions to the developer** stand only in the section `## Questions` of
+the pull request's description, or of the story's text while there is no pull
+request: never in the summary, and never only in your report. Give what the
+developer still has to decide to the pr-creator agent as **questions**, each
+with a one-line summary, the context, the options, your recommendation and
+the question. When you have to stop before there is a pull request, add it to
+the story yourself: write the lines `Context:`, `Options: ... Recommended:
+...` and `Question:` to a file, with no blank line, and run `skali-work
+question add <story URL> --title "<summary>" --body-file <file>`. It prints
+the id, such as `plan#12-Q1`; name that id in your report.
+
 The PR body must include:
 
 - A short paragraph per acceptance criterion summarising the
@@ -370,3 +381,4 @@ Return to the orchestrator:
   have to report before the PR is open, say which checks passed, which are
   still running and which have not started.
 - PR URL
+- The id of each question that waits on the developer
