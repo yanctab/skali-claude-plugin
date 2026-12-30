@@ -340,5 +340,21 @@ expect "with how many stories it has and where they are" listed "$(listed '| Bor
 expect "a feature without stories" listed "$(listed '| A \| pipe | 0 | 0 | 0 | 0 | 0 |')"
 expect "but not the stories themselves" "" "$(listed 'Judge the look')"
 
+# Gitea gives each blocker as its whole issue: together more than fits in an
+# argument, as does one story of the feature
+heavy=$(work feature create --title "Heavy" --body-file "$text")
+{ head -c 10000 /dev/zero | tr '\0' x; echo; } > "$XDG_CONFIG_HOME/long"
+blockers=()
+for n in $(seq 15); do
+    blocker=$(work story create --feature "$heavy" --title "Blocker $n" --body-file "$XDG_CONFIG_HOME/long")
+    blockers+=(--blocked-by "$blocker")
+done
+{ head -c 200000 /dev/zero | tr '\0' x; echo; } > "$XDG_CONFIG_HOME/long"
+blocked=$(work story create --feature "$heavy" --title "Blocked" --body-file "$XDG_CONFIG_HOME/long" "${blockers[@]}")
+expect "a story with long blockers can be viewed" "15" \
+    "$(work story view "$blocked" | sed -n 's/^blocked by:\t//p' | grep -o 'Blocker [0-9]*' | wc -l)"
+expect "and its long feature listed" "16 15" \
+    "$(work feature stories "$heavy" | jq -r '"\(length) \(.[-1].waits_for | length)"')"
+
 [[ $errors -eq 0 ]] || exit 1
 echo "The round on Gitea passed."
