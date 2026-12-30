@@ -19,6 +19,12 @@
 #                                              <t> is a Conventional Commit subject,
 #                                              and <f> is not empty
 #   skali-work pr list                         the open ones: URL, "draft" or "ready", title
+#   skali-work pr edit <url> --title <t> --body-file <f>
+#                                              replaces both; <t> and <f> as for
+#                                              "pr create"
+#   skali-work pr comment <url> [--body-file <f>] --attach <file>...
+#                                              a comment with the files, such as
+#                                              screenshots, below the text of <f>
 #   skali-work pr view <url>                   JSON, see below
 #   skali-work pr diff <url>
 #   skali-work pr check <url>                  lint and test it together with the latest main
@@ -37,6 +43,9 @@
 # The repo says which service it uses, in .skali.json in its main folder:
 # {"service": "gitea"} or {"service": "github"}. Without it, or when the
 # remote origin is somewhere else, nothing is done.
+#
+# "pr edit" keeps the line that links the pull request to its story, when the
+# new body does not have it, and a draft on Gitea stays one.
 #
 # On GitHub, a feature is an issue whose title starts with "PRD:" and a story
 # is an issue that names it under "## Parent". A <ref> is a number or a URL.
@@ -65,6 +74,9 @@
 # person or a test session runs. Automated tests belong to the story they test.
 # --type picks it, "story" by default. `just project` in skali-factory makes these labels. On
 # GitHub the type is not kept.
+#
+# "pr comment" without --body-file says which files it attaches; on GitHub they can only be images
+# and videos, and gh needs its --attach.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 #   checks      passed, failed, running, none, or outdated: main has changed since
@@ -241,6 +253,18 @@ jq_text='
     def numbers: [scan("(?i)blocked by[^\n]*") | scan("#([0-9]+)") | .[0] | tonumber] | unique;
 '
 
+# Adds the lines of <old body> that match <pattern> to the end of <file>,
+# unless they are there: a new description must not lose the line that links
+# the pull request to its story.
+keep_story_lines() { # <old body> <pattern> <file>
+    local line new missing=""
+    new="$(tr -d '\r' < "$3")"
+    while IFS= read -r line; do
+        grep -qixF -- "$line" <<< "$new" || missing+="$line"$'\n'
+    done < <(tr -d '\r' <<< "$1" | grep -iE -- "$2" || true)
+    [[ -z "$missing" ]] || printf '\n\n%s' "$missing" >> "$3"
+}
+
 # --- GitHub ------------------------------------------------------------------
 
 github_create() { # <title> <body file>
@@ -316,6 +340,17 @@ github_pr_create() {
     url="$(gh pr create --title "$title" --body-file "$text")"
     echo "$url"
     github_ask_review "$url"
+}
+
+github_pr_edit() { # <url>
+    local text old
+    text="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$text'" EXIT
+    copy_pr_body "$text"
+    old="$(gh pr view "$1" --json body --jq .body)"
+    keep_story_lines "$old" '^(close[sd]?|fix(e[sd])?|resolve[sd]?):? #[0-9]+$' "$text"
+    gh pr edit "$1" --title "$title" --body-file "$text"
 }
 
 github_ask_review() { # <url>
@@ -555,10 +590,30 @@ gitea_ask_review() { # <url>: whoever owns the project reviews
     fi
 }
 
-gitea_pull() { # <url>: the pull request as JSON
+gitea_pull_path() { # <url>: where the API has the pull request
     local re='^https?://[^/]+/([^/]+/[^/]+)/pulls/([0-9]+)$'
     [[ "$1" =~ $re ]] || fail "not a pull request: $1" 2
-    gt api "repos/${BASH_REMATCH[1]}/pulls/${BASH_REMATCH[2]}"
+    echo "repos/${BASH_REMATCH[1]}/pulls/${BASH_REMATCH[2]}"
+}
+gitea_pull() { # <url>: the pull request as JSON
+    local path
+    path="$(gitea_pull_path "$1")" || exit
+    gt api "$path"
+}
+
+gitea_pr_edit() { # <url>
+    local text path pull
+    path="$(gitea_pull_path "$1")" || exit
+    text="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$text'" EXIT
+    copy_pr_body "$text"
+    pull="$(gt api "$path")"
+    keep_story_lines "$(jq -r '.body // ""' <<< "$pull")" "^For $plan#[0-9]+\$" "$text"
+    # Gitea tells a draft by its title
+    [[ "$(jq .draft <<< "$pull")" != true ]] || title="WIP: $title"
+    post PATCH "$path" "$(jq -n --arg title "$title" --rawfile body "$text" '{title: $title, body: $body}')" > /dev/null
+    echo "$1"
 }
 
 # The name of the check that "pr check" writes on a commit. Its description
@@ -740,6 +795,37 @@ pr_ready() { # <url>
     "${service}_ask_review" "$1"
 }
 
+pr_comment() { # <url> [--body-file <f>] --attach <file>...
+    local url="${1%/}" file flag=--attach names="" attach=() text=""
+    check_pull "$1" "Nothing was done."
+    shift
+    if [[ "${1:-}" == --body-file ]]; then
+        [[ $# -ge 2 && "$2" != --attach && -f "$2" && -r "$2" ]] ||
+            fail "--body-file is missing, or the file cannot be read. Nothing was done." 2
+        text="$(cat "$2")"
+        grep -q '[^[:space:]]' <<< "$text" || fail "the body file is empty: $2. Nothing was done." 2
+        shift 2
+    fi
+    [[ "${1:-}" == --attach ]] || usage
+    for file in "$@"; do
+        [[ "$file" != --attach ]] || continue
+        [[ -f "$file" && -r "$file" ]] || fail "not a file that can be read: $file. Nothing was done." 2
+        attach+=("$file")
+        names+="${names:+, }${file##*/}"
+    done
+    [[ ${#attach[@]} -gt 0 ]] || usage
+    local command=(gh pr comment "$url")
+    if [[ "$service" == gitea ]]; then
+        command=(gt pr comment create "$url")
+        flag=--attachment
+    fi
+    command+=(--body "${text:-Attached: $names}")
+    for file in "${attach[@]}"; do
+        command+=("$flag" "$file")
+    done
+    "${command[@]}"
+}
+
 # --- what each session works on ----------------------------------------------
 
 sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
@@ -764,7 +850,7 @@ story_url() { # <ref>
 
 # Refuses an address that is not on this repo's service: its state is read by
 # the path alone, so it would be that of other work there.
-check_host() { # <address>
+check_host() { # <address> [what was not done]
     local address name=GitHub base=https://github.com
     if [[ "$service" == gitea ]]; then
         name=Gitea
@@ -774,7 +860,19 @@ check_host() { # <address>
     fi
     # http or https is the same Gitea
     [[ "$1" != http* || "${1#*://}" == "${base#*://}/"* ]] ||
-        fail "$1 is not on this repo's $name, $base. Nothing was recorded." 2
+        fail "$1 is not on this repo's $name, $base. ${2:-Nothing was recorded.}" 2
+}
+
+# Refuses an address that is not one of a pull request on this repo's service.
+check_pull() { # <address> [what was not done]
+    local done="${2:-Nothing was recorded.}" name=GitHub
+    [[ "$service" != gitea ]] || name=Gitea
+    if [[ "$service" == github ]]; then
+        [[ "$1" =~ $pull_url && "$1" == https://github.com/*/pull/* ]]
+    else
+        [[ "$1" =~ $pull_url && "$1" == */pulls/* && "$1" != https://github.com/* ]]
+    fi || fail "not a pull request on $name: $1. $done" 2
+    check_host "$1" "$done"
 }
 
 # Refuses work that is not there: its state would only ever be unknown.
@@ -811,12 +909,7 @@ session_set() { # <name> <story or PR> [--next <story>...]
     name="$1" now="$2"
     shift 2
     if [[ "$now" =~ $pull_url ]]; then
-        if [[ "$service" == github ]]; then
-            [[ "$now" == https://github.com/*/pull/* ]] || fail "not a pull request on GitHub: $now" 2
-        else
-            [[ "$now" == */pulls/* && "$now" != https://github.com/* ]] || fail "not a pull request on Gitea: $now" 2
-        fi
-        check_host "$now"
+        check_pull "$now"
         now="${now%/}"
     else
         check_host "$now"
@@ -1108,6 +1201,17 @@ case "$service $command" in
     "github pr draft") gh pr ready "$1" --undo > /dev/null ;;
     "gitea pr draft") gt pr ready "$1" --undo > /dev/null ;;
     *" pr create") read_options "$@"; check_pr_title; "${service}_pr_create" ;;
+    *" pr comment") pr_comment "$@" ;;
+    *" pr edit")
+        url="$1"
+        shift
+        read_options "$@"
+        # the other options are those of "pr create"
+        [[ $# -eq 4 ]] || usage
+        check_pr_title
+        check_pull "$url" "Nothing was done."
+        "${service}_pr_edit" "${url%/}"
+        ;;
     "github pr state") gh pr view "$1" --json state --jq .state ;;
     "gitea pr state")
         gitea_pull "$1" | jq -r 'if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end'
