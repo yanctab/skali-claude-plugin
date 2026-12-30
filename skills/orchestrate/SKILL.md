@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work queue list), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -122,15 +122,14 @@ The developer wants to know at any time what each session works on. When
 a session reports, or the developer asks, go back to step 1. When a session
 has started another story, opened a pull request or finished its work,
 update the record first: `set` again, or `skali-work session free <session>`
-when it has nothing left. Then show:
+when it has nothing left. Then show the status.
 
-| Session | PRD | Now | Done | Waits for |
-|---|---|---|---|---|
-
-For the status of the PRDs, show the table of `skali-work feature list` as it
-is, without adding details. Above the session table, say what changed. Below it, list the pull requests to merge,
-with links, never a draft among them, and the other things only the
-developer can do. When a session is free, suggest its next PRD and ask.
+For the status tables, load `skali:status`: the PRDs, the sessions and the
+check queue. Show them as they are, without adding details, and do not make
+tables of your own for the same things. Above them, say what changed. Below
+them, list the pull requests to merge, with links, never a draft among them,
+and the other things only the developer can do. When a session is free,
+suggest its next PRD and ask.
 
 **A session for testing.** Testers do not test before the merge. The
 tester's round comes once per PRD, when all its slices are merged and

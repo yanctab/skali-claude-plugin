@@ -102,7 +102,7 @@ PRD, one PRD per session, so that they do not change the same files. After
 your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It marks a
 worker's pull request ready when CI is green (on Gitea: when `skali-work pr
-check` passed), there are no conflicts and no question is open, and only then tells you to merge it. Testers do not
+check` passed), there are no conflicts and no question is open, and only then tells you to merge it. It shows the status with `/skali:status`. Testers do not
 test before the merge. It never implements or merges.
 
 It keeps a record of what each session works on, so that a restart does not
@@ -117,6 +117,17 @@ in review, check passed (the check of the newest commit; on GitHub its CI), to
 test or done. A session that `claude agents` no longer lists is shown as
 gone, by its name, so give each session a name of its own. Run it in a repo of
 the project: work on the other service is shown as unknown.
+
+**`/skali:list-queue`** shows the check queue as one table: `skali-work
+queue list` gives the open pull requests of the organisation by repo, in the
+order they get their check, the ready ones first, then the drafts, oldest
+first, each with the state of its check (on GitHub its CI).
+
+**`/skali:status`** shows the whole picture as three tables, without other
+details. It has nothing of its own: it calls `list-prds`, `list-sessions` and
+`list-queue`, in that order, and shows their tables. To show more, make a
+skill of its own for it and add it as one line to the list in the status
+skill.
 
 **`/skali:worker [session]`** makes a session a worker: it waits for the
 orchestrating session, runs `/skali:execute` on the PRD or issue it is
@@ -260,7 +271,7 @@ it asks, less and less often, up to every five minutes. The orchestrating
 session reads again when a session writes to it, never on a timer.
 
 These work on both: `planning-session`, `new-prd`, `new-tile`,
-`prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`,
+`prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`, `list-queue`, `status`,
 `orchestrate`, `worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
@@ -612,6 +623,8 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |
+| `/skali:list-queue` | Show the open pull requests in the order they get their check, with its state, as one table |
+| `/skali:status` | Show the PRDs, your sessions and the check queue, as tables |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |
