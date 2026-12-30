@@ -159,7 +159,7 @@ check_criterion "list is one table: Session, Now, State, Next" \
     '[ "$(head -n 1 <<< "$table")" = "| Session | Now | State | Next |" ] && ! grep -qv "^|" <<< "$table" && [ "$(wc -l <<< "$table")" -eq 9 ]'
 check_criterion "Now and Next link to the stories" \
     '[ "$(row s1)" = "| s1 | [#1]($plan/issues/1) | in progress | [#6]($plan/issues/6), [#2]($plan/issues/2) |" ]'
-check_criterion "a story with an open pull request is PR in review" '[ "$(state s2)" = "PR in review" ]'
+check_criterion "a story with an open pull request is PR open" '[ "$(state s2)" = "PR open" ]'
 check_criterion "and check passed when its check passed" '[ "$(state s3)" = "check passed" ]'
 check_criterion "a story in To test is to test" '[ "$(state s4)" = "to test" ]'
 check_criterion "also one whose pull request is merged and that nobody moved" '[ "$(state s5)" = "to test" ]'
@@ -167,7 +167,7 @@ check_criterion "one in Todo is not started, and a closed one done" \
     '[ "$(state s6)" = "not started" ] && [ "$(state s7)" = "done" ]'
 checked 30 main0
 table="$(work session list)"
-check_criterion "a check from before the last merge is not passed" '[ "$(state s3)" = "PR in review" ]'
+check_criterion "a check from before the last merge is not passed" '[ "$(state s3)" = "PR open" ]'
 checked 30 main1
 
 rm "$record"
@@ -178,14 +178,14 @@ work session set c "$pull/50"
 work session set d "$pull/60"
 running a b c d
 table="$(work session list)"
-check_criterion "a pull request is shown with its repo, in review or with its check passed" \
-    '[ "$(row a)" = "| a | [app#20]($pull/20) | PR in review |  |" ] && [ "$(state b)" = "check passed" ]'
+check_criterion "a pull request is shown with its repo, as open or with its check passed" \
+    '[ "$(row a)" = "| a | [app#20]($pull/20) | PR open |  |" ] && [ "$(state b)" = "check passed" ]'
 check_criterion "a merged one is to test while its story is open, and a closed one says so" \
     '[ "$(state c)" = "to test" ] && [ "$(state d)" = "closed" ]'
 
 running a c d
 table="$(work session list)"
-check_criterion "a session no longer seen as running is shown as gone" '[ "$(state b)" = "gone" ] && [ "$(state a)" = "PR in review" ]'
+check_criterion "a session no longer seen as running is shown as gone" '[ "$(state b)" = "gone" ] && [ "$(state a)" = "PR open" ]'
 rm "$WORK/running.json"
 table="$(work session list)"
 check_criterion "when the running sessions cannot be read, none is called gone, and that is said" \
@@ -280,7 +280,7 @@ check_criterion "the README lists the command" "grep -qF '| \`/skali:list-sessio
 check_criterion "and describes the record" \
     "says README.md '\`skali-work session set\`' && says README.md '\`skali-work session free\`' && says README.md '~/.local/share/skali/sessions.json'"
 
-states='not started, in progress, PR in review, check passed, to test, done, merged, closed, gone or unknown'
+states='not started, in progress, PR open, check passed, to test, done, merged, closed, gone or unknown'
 for f in README.md $skill; do
     check_criterion "$f names every state" "says $f '$states'"
 done
