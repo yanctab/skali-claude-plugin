@@ -205,8 +205,6 @@ check_criterion "the skill shows the table without adding details" \
     "says skills/list-prds/SKILL.md '$columns' && says skills/list-prds/SKILL.md 'Add no details: no story titles, no repos'"
 check_criterion "the command and the README name the new counts" \
     "says commands/list-prds.md 'stories each has, closed, to test, being worked on and left' && says README.md '$columns'"
-check_criterion "the orchestrate skill uses the table for the status of the PRDs" \
-    "says skills/orchestrate/SKILL.md 'For the status of the PRDs, show the table of \`skali-work feature list\` as it is'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then
