@@ -49,13 +49,14 @@ The whole list:
 - If it is still unclear what a session is doing, ask that session.
 - The developer starts the workers in shells of their own, often before
   this one. The first time, write to each session in the list that has
-  "worker" or "tester" in its name, and to those the developer names: say
-  that you orchestrate, and ask whether it is a free worker or tester, in
-  which repo and branch, and with what unfinished work. A worker that starts
-  later writes to you.
+  "worker", "tester" or "designer" in its name, and to those the developer
+  names: say that you orchestrate, and ask whether it is a free worker,
+  tester or designer, in which repo and branch, and with what unfinished
+  work. A session that starts later writes to you.
 - When there is no worker, tell the developer how to start one, in a shell
   in the repo: `claude --name Skali-worker-1 "/skali:worker"`. In a session
-  that is open already, `/skali:worker` is enough.
+  that is open already, `/skali:worker` is enough. A designer is started in
+  the same way: `claude --name Skali-designer "/skali:designer"`.
 
 Use the names ListAgents gives, and check which session a piece of work
 belongs to before you name it.
@@ -73,6 +74,13 @@ belongs to before you name it.
 - Only a slice with the status `open` and an empty `waits_for` can be
   started. One with `by_hand` is for the developer. One with the type
   `test` is a manual test: give it to a tester, never to a worker.
+- A story whose text has the line `Design: needed` needs design work. The
+  lists do not show it, so read each story with `skali-work story view`
+  before you give it out, also the open ones of a PRD. It goes to a designer
+  before any worker. No worker takes it, alone or as part of its PRD, until
+  the story has a comment headed `## Chosen design`. Meanwhile give a worker
+  the PRD's other ready stories one by one. When there is no designer, tell
+  the developer how to start one.
 - Compare the `## Files` sections of the slices that would run at the
   same time. Two PRDs that change the same files go after each other, or
   to the same session.
@@ -99,6 +107,12 @@ After the developer's yes, send each session one message:
   from.
 - Ask it to tell you when a pull request is open, when it is merged, when
   it is stuck, and when its PRD has no ready slice left.
+
+Send a designer one story at a time: ask it to run `skali:designer`, and
+give the story's number. The developer chooses in the designer's shell. When
+it reports, check with `skali-work story view` that the comment is there,
+then give the story to a worker. Say in your list for the developer when a
+choice is waiting.
 
 Record what you gave out: `skali-work session set <session> <story or PR> --next <story>...`,
 with the name ListAgents gives, the story or pull request it works on now,

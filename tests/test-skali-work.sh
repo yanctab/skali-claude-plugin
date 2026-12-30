@@ -270,6 +270,27 @@ another_host() { # <address>: pr edit and pr comment refuse it, as session set d
 check_criterion "a pull request elsewhere is refused on GitHub" \
     'another_host https://example.org/club/app/pull/30 && another_host "http://gitea.localhost:3000/club/app/pulls/30"'
 
+# a comment on a story, such as the design that was chosen
+check_criterion "story comment writes the text on the story, from its number" \
+    'work story comment 11 --body-file "$WORK/note.md" &&
+     grep -qx "issue comment https://github.com/club/app/issues/11 --body The menu at 360 px." "$WORK/calls"'
+check_criterion "and attaches the files" \
+    'work story comment https://github.com/club/app/issues/11 --body-file "$WORK/note.md" --attach "$WORK/a.png" "$WORK/b b.png" &&
+     grep -qx "issue comment https://github.com/club/app/issues/11 --body The menu at 360 px. --attach $WORK/a.png --attach $WORK/b b.png" "$WORK/calls"'
+no_story_comment() { # <arguments of story comment...>: exit 2, and nothing was written
+    local code=0
+    work story comment "$@" || code=$?
+    [ "$code" -eq 2 ] && ! grep -q " comment " "$WORK/calls"
+}
+check_criterion "a story comment needs its text, and files that can be read" \
+    'no_story_comment 11 && no_story_comment 11 --attach "$WORK/a.png" &&
+     no_story_comment 11 --body-file "$WORK/empty.md" &&
+     no_story_comment 11 --body-file "$WORK/note.md" --attach &&
+     no_story_comment 11 --body-file "$WORK/note.md" --attach "$WORK/none.png"'
+check_criterion "and a story of this repo's service, not a pull request" \
+    'no_story_comment "$url" --body-file "$WORK/note.md" &&
+     no_story_comment https://example.org/club/app/issues/11 --body-file "$WORK/note.md"'
+
 # the same on Gitea, with a stand-in for gt
 cat > "$WORK/bin/gt" << 'FAKE'
 #!/bin/bash
@@ -299,6 +320,11 @@ check_criterion "pr comment attaches the files on Gitea too" \
 check_criterion "and with its text on Gitea" \
     'work pr comment "$gitea_url" --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
      grep -qx "pr comment create $gitea_url --body The menu at 360 px. --attachment $WORK/a.png" "$WORK/calls"'
+check_criterion "story comment writes on the story in the plan on Gitea" \
+    'work story comment 11 --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
+     grep -qx "issue comment create http://gitea.localhost:3000/club/plan/issues/11 --body The menu at 360 px. --attachment $WORK/a.png" "$WORK/calls"'
+check_criterion "and not on one elsewhere" \
+    'no_story_comment http://elsewhere.example/club/plan/issues/11 --body-file "$WORK/note.md"'
 check_criterion "and on Gitea, also with the same path" \
     'another_host http://elsewhere.example/club/app/pulls/30 && grep -q "is not on this repo.s Gitea, http://gitea.localhost:3000" "$WORK/notes" &&
      another_host https://github.com/club/app/pull/30'

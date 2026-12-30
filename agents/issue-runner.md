@@ -96,6 +96,13 @@ there is nothing to build. Return instead:
 > This is a manual test, not something to build. A test session runs it with
 > `/skali:tester <issue-number>`, or the developer when it is by hand.
 
+Reject it too when the body has the line `Design: needed` and no comment is
+headed `## Chosen design`: how the screen looks is not chosen yet. Return
+instead:
+
+> This story needs design work first. A designer session does it with
+> `/skali:designer`, and the developer chooses.
+
 On acceptance, parse:
 
 - Title and number
@@ -109,6 +116,9 @@ On acceptance, parse:
   plus a one-sentence change description; use to orient implementation
   without needing to explore the codebase first; do not be constrained
   if TDD or the codebase reveals a better path)
+- The newest comment headed `## Chosen design`, when there is one: the
+  developer chose it, so build the screen as it says. It tells how the
+  acceptance criteria look, and adds none
 - Optional `prd-slug` input: a loop-mode caller may pass this to
   namespace the branch under the parent PRD. When `prd-slug` is
   present the branch becomes `<type>/<prd-slug>/<slice-slug>`;

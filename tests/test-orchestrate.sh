@@ -73,6 +73,23 @@ check_criterion "a version goes to production after a tester has tried it" \
     "says 'A version goes to production only after a tester has tried it.'"
 check_criterion "it does not implement or merge" \
     "says 'You do not implement slices, and you do not merge.'"
+check_criterion "it knows which stories need design work" \
+    "says 'A story whose text has the line \`Design: needed\` needs design work'"
+check_criterion "it looks for the line before it gives a story out" \
+    "says 'read each story with \`skali-work story view\` before you give it out'"
+check_criterion "it finds a designer session" \
+    "says 'has \"worker\", \"tester\" or \"designer\" in its name' && says 'claude --name Skali-designer \"/skali:designer\"'"
+check_criterion "the designer gets the story before any worker" \
+    "says 'goes to a designer before any worker' && says 'run \`skali:designer\`'"
+check_criterion "no worker takes it before the choice is in the story" \
+    "says 'No worker takes it, alone or as part of its PRD, until the story has a comment headed \`## Chosen design\`'"
+check_criterion "a designer gets one story at a time" "says 'Send a designer one story at a time'"
+# the worker that runs a whole PRD stops there by itself
+RUNNER="agents/issue-runner.md"
+check_criterion "issue-runner refuses a story whose design is not chosen" \
+    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the body has the line \`Design: needed\` and no comment is headed \`## Chosen design\`'"
+check_criterion "issue-runner builds the chosen design" \
+    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'The newest comment headed \`## Chosen design\`'"
 for f in $SKILL $COMMAND; do
     check_criterion "$f may not edit files, merge or create" \
         "! grep '^allowed-tools:' $f | grep -qE 'Edit|Write|merge|create|story (move|pass|fail)|skali-work \*'"

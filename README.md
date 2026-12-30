@@ -103,7 +103,9 @@ your yes it has each session run `/skali:execute` on its PRD, and it keeps
 you informed of what each one works on and what waits for you. It marks a
 worker's pull request ready when CI is green (on Gitea: when `skali-work pr
 check` passed), there are no conflicts and no question is open, and only then tells you to merge it. It shows the status with `/skali:status`. Testers do not
-test before the merge. It never implements or merges.
+test before the merge. A story with the line `Design: needed` it sends to a
+designer first, and no worker takes it before you have chosen. It never
+implements or merges.
 
 It keeps a record of what each session works on, so that a restart does not
 lose it: `skali-work session set` writes what one works on now and what comes
@@ -153,6 +155,23 @@ The order does not matter: the orchestrating session looks for the workers
 when it starts, and a worker that comes later reports to it. `--worktree`
 gives each worker a checkout of its own, so that they do not get in each
 other's way.
+
+**`/skali:designer [session]`** makes a session a designer: it settles how a
+screen looks before anybody builds it. It takes a story that has the line
+`Design: needed` from the orchestrating session, one at a time, and loads the
+`frontend-design:frontend-design` skill, unchanged. It makes two or three
+prototypes from kit components and theme role colours, and shows each at
+375, 768 and 1280 pixels, in light and in dark, on one private artifact page.
+skali has no dark pages, so the dark view there only shows the screen on the
+`hero` colour and says so. After you have chosen, it writes the choice into
+the story as a comment headed `## Chosen design`, with screenshots, so that a
+worker can build it without asking again. It changes no code and opens no
+pull request. issue-runner refuses such a story while it has no chosen design,
+so a worker that runs a whole PRD does not build it either.
+
+```
+claude --name Skali-designer "/skali:designer"
+```
 
 **`/skali:tester [pull request]`** makes a session try finished work the way
 a person would: it runs that commit with a database of its own, opens the
@@ -258,6 +277,10 @@ names the files. On GitHub these can only
 be images and videos, and it needs a `gh` whose `pr comment` has `--attach`.
 Both refuse a pull request on another host.
 
+A story takes a comment the same way: `skali-work story comment <ref>
+--body-file <f>`, with `--attach <file>...` after it for files. The text is
+needed. `skali-work story view` shows the comments below the story.
+
 A second label says what it is: `type/story` for something new or changed,
 `type/bug` for a fault, or `type/test` for a manual test of finished work.
 A test session runs a manual test, or you do when it is also marked by hand; a
@@ -289,7 +312,7 @@ session reads again when a session writes to it, never on a timer.
 
 These work on both: `planning-session`, `new-prd`, `new-tile`,
 `prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`, `list-queue`, `status`,
-`orchestrate`, `worker`, `tester` and `review-pr`. The agent `ci-monitor` and `/skali:try`
+`orchestrate`, `worker`, `tester`, `designer` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
 ### One folder for a project
@@ -635,6 +658,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |
+| `/skali:designer [session]` | Make this session a designer: prototypes of a story's screen to choose from, and the choice written into the story |
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
