@@ -38,7 +38,7 @@
 #   skali-work session set <name> <story or PR> [--next <story>...]
 #                                              records what a session works on
 #   skali-work session free <name>             clears it
-#   skali-work session list                    each session and its state, as a table
+#   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests and their checks, as a table
 #
 # "create" prints the URL, and what could not be done on stderr.
@@ -96,7 +96,9 @@
 # work from the service: not started, in progress, PR open, check passed,
 # to test, done, merged or closed. A session that "claude agents" no longer
 # lists is gone, and work that cannot be read is unknown: why is said below
-# the table.
+# the table. Its PRD is that of the story, or of the story that the pull
+# request is for, on Gitea by its "For <plan>#<number>" line: the feature
+# there, the issue under "## Parent" on GitHub.
 #
 # "queue list" is the check queue: the open pull requests of every repo of the
 # organisation, by repo, in the order they get their check. The ready ones had
@@ -859,6 +861,8 @@ story_comment() { # <ref> --body-file <f> [--attach <file>...]
 
 sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
 pull_url='^https?://[^ ]+/pulls?/[0-9]+/?$'
+# the line of a pull request that names its story on Gitea
+for_line=$'(^|\n)For ([^ #]+/plan)#([0-9]+)($|\n)'
 
 # Prints the address of a story, from its number or address.
 story_url() { # <ref>
@@ -984,7 +988,7 @@ gitea_state() { # <address of a story or a pull request>
         view="$(gitea_pr_view "$1")"
         # the story of a merged one is what is tested
         if [[ "$(jq -r .state <<< "$view")" == MERGED &&
-            "$(jq -r '.body // "" | gsub("\r"; "")' <<< "$view")" =~ (^|$'\n')For\ ([^ #]+/plan)#([0-9]+)($'\n'|$) ]]; then
+            "$(jq -r '.body // "" | gsub("\r"; "")' <<< "$view")" =~ $for_line ]]; then
             issue="$(gt api "repos/${BASH_REMATCH[2]}/issues/${BASH_REMATCH[3]}")"
             jq -r 'if .state == "closed" then "done" else "to test" end' <<< "$issue"
         else
@@ -1041,15 +1045,53 @@ github_state() { # <address of a story or a pull request>
     fi
 }
 
-state_of() { # <address>
+# Prints the PRD of a story, or of the story that a pull request is for, as
+# its short id with a link, or nothing.
+gitea_prd() { # <address of a story or a pull request>
+    local pull issue of
+    if [[ "$1" =~ /pulls/[0-9]+$ ]]; then
+        pull="$(gitea_pull "$1")"
+        [[ "$(jq -r '.body // "" | gsub("\r"; "")' <<< "$pull")" =~ $for_line ]] || return 0
+        of="repos/${BASH_REMATCH[2]}/issues/${BASH_REMATCH[3]}"
+    else
+        [[ "$1" =~ /([^/]+/plan)/issues/([0-9]+)$ ]] || return 0
+        of="repos/${BASH_REMATCH[1]}/issues/${BASH_REMATCH[2]}"
+    fi
+    issue="$(gt api "$of")"
+    # a feature is a milestone, in the plan that the story is in
+    jq -r 'if .milestone then
+        "[F\(.milestone.id)](\(.html_url | sub("/issues/[0-9]+$"; ""))/milestone/\(.milestone.id))"
+        else empty end' <<< "$issue"
+}
+
+# The same on GitHub, where the PRD is the issue under "## Parent" of the
+# story, and a pull request names its story with a word such as "Closes".
+github_prd() { # <address of a story or a pull request>
+    local issue="$1" body number
+    if [[ "$1" =~ ^(https://github.com/[^/]+/[^/]+)/pull/[0-9]+$ ]]; then
+        issue="${BASH_REMATCH[1]}/issues"
+        body="$(gh pr view "$1" --json body --jq '.body // ""')"
+        number="$(jq -rR --slurp \
+            '[scan("(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #([0-9]+)")][0][0] // empty' <<< "$body")"
+        [[ -n "$number" ]] || return 0
+        issue+="/$number"
+    fi
+    body="$(gh issue view "$issue" --json body --jq '.body // ""')"
+    jq -rR --slurp --arg issue "$issue" "$jq_text"'
+        ($issue | capture("/(?<repo>[^/]+)/issues/[0-9]+$").repo) as $repo
+        | section("Parent") | capture("^\\s*#(?<n>[0-9]+)")
+        | "[\($repo)#\(.n)](\($issue | sub("[0-9]+$"; ""))\(.n))"' <<< "$body"
+}
+
+read_work() { # <state | prd> <address>
     local of=gitea
-    [[ "$1" != https://github.com/* ]] || of=github
-    [[ "$of" == "$service" ]] || fail "$1 is on $of: run this in a repo there to see its state"
-    "${service}_state" "$1"
+    [[ "$2" != https://github.com/* ]] || of=github
+    [[ "$of" == "$service" ]] || fail "$2 is on $of: run this in a repo there to see its state"
+    "${service}_$1" "$2"
 }
 
 session_list() {
-    local record="[]" running="" entry name now state code said reasons=""
+    local record="[]" running="" entry name now state prd code said reason reasons=""
     if [[ -s "$sessions_file" ]]; then
         record="$(jq -c 'to_entries | sort_by(.key)' "$sessions_file")" ||
             fail "the record of the sessions cannot be read: $sessions_file"
@@ -1063,28 +1105,39 @@ session_list() {
         echo "skali-work: cannot tell which sessions run, so none is shown as gone" >&2
     }
     said="$(mktemp)"
-    printf '| Session | Now | State | Next |\n|---|---|---|---|\n'
+    printf '| Session | PRD | Now | State | Next |\n|---|---|---|---|---|\n'
     while read -r entry; do
         name="$(jq -r .key <<< "$entry")"
         now="$(jq -r .value.now <<< "$entry")"
+        reason=""
         if [[ -n "$running" ]] && ! jq -e --arg name "$name" 'any(. == $name)' <<< "$running" > /dev/null; then
             state=gone
         else
             # not after "||", which would let the function go on after a failure
             set +e
-            state="$(shopt -s inherit_errexit; set -e; state_of "$now" 2> "$said")"
+            state="$(shopt -s inherit_errexit; set -e; read_work state "$now" 2> "$said")"
             code=$?
             set -e
             [[ $code -eq 0 ]] || state=unknown
             # kept for below: written now, it would land inside the table
-            [[ ! -s "$said" ]] || reasons+="- $name: $(paste -sd ' ' "$said")"$'\n'
+            [[ ! -s "$said" ]] || reason="$(paste -sd ' ' "$said")"
+            [[ -z "$reason" ]] || reasons+="- $name: $reason"$'\n'
             : > "$said"
         fi
-        jq -r --arg state "$state" '
+        set +e
+        prd="$(shopt -s inherit_errexit; set -e; read_work prd "$now" 2> "$said")"
+        code=$?
+        set -e
+        [[ $code -eq 0 ]] || prd=""
+        # once, when the state could not be read for the same reason
+        [[ ! -s "$said" || "$(paste -sd ' ' "$said")" == "$reason" ]] ||
+            reasons+="- $name: $(paste -sd ' ' "$said")"$'\n'
+        : > "$said"
+        jq -r --arg state "$state" --arg prd "$prd" '
             def link: . as $url
                 | (capture("/(?<repo>[^/]+)/pulls?/(?<n>[0-9]+)$") // {repo: "", n: ($url | split("/")[-1])})
                 | "[\(.repo)#\(.n)](\($url))";
-            "| \(.key | gsub("\\|"; "\\|")) | \(.value.now | link) | \($state) | \(.value.next | map(link) | join(", ")) |"' \
+            "| \(.key | gsub("\\|"; "\\|")) | \($prd) | \(.value.now | link) | \($state) | \(.value.next | map(link) | join(", ")) |"' \
             <<< "$entry"
     done < <(jq -c '.[]' <<< "$record")
     rm -f "$said"

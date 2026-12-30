@@ -117,15 +117,21 @@ not exist. The record is a file on your machine,
 GitHub or Gitea: all agents use one account there, so it cannot tell the
 sessions apart.
 
-**`/skali:list-sessions`** shows that record as one table: Session, Now,
-State and Next. The state is read when you ask, and is one of: not started,
+**`/skali:list-sessions`** shows that record as one table: Session, PRD, Now, State and Next.
+PRD is the PRD of what the session works on now: the feature of the story,
+or of the story that the pull request is for, from its `For <project>/plan#N`
+line, as a short id with a link, such as F9. On GitHub it is the issue under
+`## Parent` of the story, such as app#9, and a pull request names its story
+with `Closes #N` or another closing word. It is empty when there is none. The
+state is read when you ask, and is one of: not started,
 in progress, PR open, check passed, to test, done, merged, closed, gone or
 unknown. Check passed is the check of the newest commit (on GitHub its CI).
 Merged is a merged pull request with no story to test, so on GitHub every
 merged one; closed is a pull request closed without a merge. A session that
 `claude agents` no longer lists is shown as gone, by its name, so give each
 session a name of its own. Run it in a repo of the project: work on the other
-service is shown as unknown. Why a state is unknown is said below the table.
+service is shown as unknown. Why a state is unknown, or a PRD could not be
+read, is said below the table.
 
 **`/skali:list-queue`** shows the check queue as one table: `skali-work
 queue list` gives the open pull requests of the organisation by repo, in the
