@@ -535,7 +535,9 @@ gitea_story_view() {
     number="$(issue_number "$1")"
     issue="$(gt api "repos/$plan/issues/$number")"
     blocked="$(pages "repos/$plan/issues/$number/dependencies")"
-    jq -r --argjson blocked "$blocked" "$jq_repo"'
+    # as a file: each blocker comes with its text
+    jq -r --slurpfile blocked <(echo "$blocked") "$jq_repo"'
+        $blocked[0] as $blocked |
         "title:\t\(.title)", "number:\t\(.number)", "url:\t\(.html_url)", "state:\t\(.state)",
         "feature:\t\(if .milestone then "F\(.milestone.id) \(.milestone.title)" else "none" end)",
         "repo:\t\(repo // "not said")", "type:\t\(kind // "not said")",
@@ -567,9 +569,11 @@ gitea_stories() {
                 '. + {($n): $is}' <<< "$merged")"
         done < <(jq -r '.[] | "\(.number) \(.state)"' <<< "$blockers_of")
         pulls="$(pulls_of "$number")"
-        result="$(jq --argjson i "$item" --argjson here "$here" --argjson b "$blockers_of" \
+        # the story and the board as files: they can be too long for an argument
+        result="$(jq --slurpfile i <(echo "$item") --slurpfile here <(echo "$here") --argjson b "$blockers_of" \
             --argjson merged "$merged" --argjson pulls "$pulls" --arg this "${repo#*/}" "$jq_text$jq_repo"'
-            ($here[$i.number | tostring] // "todo") as $place
+            $i[0] as $i | $here[0] as $here
+            | ($here[$i.number | tostring] // "todo") as $place
             | ($i | repo) as $of
             | [$pulls[] | select(.state == "OPEN")] as $open
             | ([$open[] | select(.draft | not)][0] // $open[0]).url as $pr
@@ -673,8 +677,9 @@ gitea_pr_view() { # <url>
     repo_of="$(jq -r .base.repo.full_name <<< "$pull")"
     statuses="$(pages "repos/$repo_of/statuses/$(jq -r .head.sha <<< "$pull")")"
     main="$(gt api "repos/$repo_of/branches/main" --jq .commit.id)"
-    jq --argjson statuses "$statuses" --arg main "$main" --arg name "$check_name" '
-        ($statuses | map(select(.context == $name)) | max_by(.id)) as $check
+    # the statuses as a file: each comes with its creator, and there can be many
+    jq --slurpfile statuses <(echo "$statuses") --arg main "$main" --arg name "$check_name" '
+        ($statuses[0] | map(select(.context == $name)) | max_by(.id)) as $check
         | (if $check == null then "none" elif $check.status == "pending" then "running"
             elif $check.status != "success" then "failed"
             elif ($check.description | endswith($main)) then "passed" else "outdated" end) as $checks
@@ -777,8 +782,9 @@ gitea_feature_list() {
     # the open pull requests of every repo of the project
     pulls="$(pages "repos/issues/search?type=pulls&state=open&owner=${plan%%/*}&limit=50")"
     # as files: the texts together are too long for an argument
-    jq -r --arg owner "${plan%%/*}" --arg address "$address" --arg plan "$plan" --argjson here "$here" \
+    jq -r --arg owner "${plan%%/*}" --arg address "$address" --arg plan "$plan" --slurpfile here <(echo "$here") \
         --slurpfile issues <(echo "$issues") --slurpfile pulls <(echo "$pulls") '
+        $here[0] as $here |
         # the numbers of the stories with an open pull request
         ([$pulls[0][] | (.body // "") | gsub("\r"; "") | split("\n")[]
             | select(startswith("For \($plan)#")) | ltrimstr("For \($plan)#")]) as $in_review
@@ -1024,7 +1030,7 @@ question_answer() { # <url> Q<n> --body-file <f>
     read_question_text "$4"
     issue="$(api "$path")"
     # only the body is written, so the title stays, and with it a draft
-    change="$(jq -c --argjson n "$n" --arg answer "$question_text" "$jq_questions"'
+    change="$(jq -c --argjson n "$n" --rawfile answer <(printf '%s' "$question_text") "$jq_questions"'
         .body | parse
         | ([.questions[] | select(.n == $n and (.answered | not))][0]) as $q
         | select($q != null)
@@ -1047,7 +1053,7 @@ question_add() { # <url> --title <summary> --body-file <f>
     grep -q '^Context:' <<< "$question_text" && grep -q '^Question:' <<< "$question_text" ||
         fail 'a question has a line "Context:" and a line "Question:". Nothing was done.' 2
     issue="$(api "$path")"
-    change="$(jq -c --arg title "$title" --arg text "$question_text" "$jq_questions"'
+    change="$(jq -c --arg title "$title" --rawfile text <(printf '%s' "$question_text") "$jq_questions"'
         (.body // "") as $body | $body | parse
         | (([.questions[].n] | max // 0) + 1) as $n
         | (["### Q\($n): \($title)"] + ($text | split("\n"))) as $new
