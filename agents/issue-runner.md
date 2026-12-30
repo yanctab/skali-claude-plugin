@@ -146,6 +146,8 @@ report it — that is a change in the skali repo, not in the variant.
 ### Step 2a — Ask the design questions
 
 Skip this when the caller gave you a branch to finish: it is built already.
+A branch handed over from another session is not built yet: do this step for it
+too.
 
 First look at the questions the story has already, since this may be a new run
 after a stop. A question under `## Questions` whose heading says `(answered)`
@@ -192,6 +194,13 @@ skali-work story start <num-or-URL>
 
 If it is refused, somebody works on the story already: stop and report
 what the program says.
+
+On a branch handed over from another session, do not take the story and make
+no new branch: run `git fetch origin`, `git checkout <branch>` and `git pull
+--ff-only origin <branch>` instead of the commands below. When one is refused,
+stop and report it. Build the criteria that its commits do not satisfy yet, and
+in Step 8 give the pr-creator agent the link of its draft as **pr**, so that no
+second pull request is opened.
 
 ```
 git checkout main

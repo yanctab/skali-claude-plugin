@@ -39,7 +39,9 @@ When it asks whether you are a worker, answer with the same facts.
   come back. When you are given new work while one is open, tell the
   orchestrating session so, and wait.
 - Start from the latest `origin/main`, and work only on branches and
-  worktrees of your own. Never touch those of another session.
+  worktrees of your own. A branch that the orchestrating session hands over to
+  you to finish, continue as your own. Otherwise never touch the branches and
+  worktrees of another session.
 - One job per worktree: a fix for an open pull request goes on its own
   branch, in the worktree where you wrote it.
 - Stay away from the files and shared things that the orchestrating
