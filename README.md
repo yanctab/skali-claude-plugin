@@ -119,7 +119,7 @@ sessions apart.
 
 **`/skali:list-sessions`** shows that record as one table: Session, Now,
 State and Next. The state is read when you ask, and is one of: not started,
-in progress, PR in review, check passed, to test, done, merged, closed, gone or
+in progress, PR open, check passed, to test, done, merged, closed, gone or
 unknown. Check passed is the check of the newest commit (on GitHub its CI).
 Merged is a merged pull request with no story to test, so on GitHub every
 merged one; closed is a pull request closed without a merge. A session that

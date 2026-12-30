@@ -93,7 +93,7 @@
 # that is set), not in the service: all agents use one account there, so it
 # cannot tell the sessions apart. "session set" refuses an address on another
 # host, and work that does not exist. "session list" reads the state of the
-# work from the service: not started, in progress, PR in review, check passed,
+# work from the service: not started, in progress, PR open, check passed,
 # to test, done, merged or closed. A session that "claude agents" no longer
 # lists is gone, and work that cannot be read is unknown: why is said below
 # the table.
@@ -974,7 +974,7 @@ session_free() { # <name>
 
 # Prints the state of the pull request that "pr view" gave.
 pull_state() { # <view JSON>
-    jq -r 'if .state == "OPEN" then (if .checks == "passed" then "check passed" else "PR in review" end)
+    jq -r 'if .state == "OPEN" then (if .checks == "passed" then "check passed" else "PR open" end)
         else .state | ascii_downcase end' <<< "$1"
 }
 
