@@ -153,18 +153,30 @@ work session set s1 1 --next 6 --next 2
 running s1 s2 s3 s4 s5 s6 s7
 table="$(work session list)"
 row() { grep "^| $1 |" <<< "$table"; }
-state() { row "$1" | awk -F' \\| ' '{print $3}'; }
+state() { row "$1" | awk -F' \\| ' '{print $4}'; }
 
-check_criterion "list is one table: Session, Now, State, Next" \
-    '[ "$(head -n 1 <<< "$table")" = "| Session | Now | State | Next |" ] && ! grep -qv "^|" <<< "$table" && [ "$(wc -l <<< "$table")" -eq 9 ]'
+check_criterion "list is one table: Session, PRD, Now, State, Next" \
+    '[ "$(head -n 1 <<< "$table")" = "| Session | PRD | Now | State | Next |" ] && ! grep -qv "^|" <<< "$table" && [ "$(wc -l <<< "$table")" -eq 9 ]'
 check_criterion "Now and Next link to the stories" \
-    '[ "$(row s1)" = "| s1 | [#1]($plan/issues/1) | in progress | [#6]($plan/issues/6), [#2]($plan/issues/2) |" ]'
+    '[ "$(row s1)" = "| s1 |  | [#1]($plan/issues/1) | in progress | [#6]($plan/issues/6), [#2]($plan/issues/2) |" ]'
 check_criterion "a story with an open pull request is PR open" '[ "$(state s2)" = "PR open" ]'
 check_criterion "and check passed when its check passed" '[ "$(state s3)" = "check passed" ]'
 check_criterion "a story in To test is to test" '[ "$(state s4)" = "to test" ]'
 check_criterion "also one whose pull request is merged and that nobody moved" '[ "$(state s5)" = "to test" ]'
 check_criterion "one in Todo is not started, and a closed one done" \
     '[ "$(state s6)" = "not started" ] && [ "$(state s7)" = "done" ]'
+# in_feature <story> <feature>: the story belongs to it
+in_feature() {
+    jq -n --argjson n "$1" --argjson f "$2" --arg url "$plan/issues/$1" \
+        '{number: $n, state: "open", html_url: $url, milestone: {id: $f}}' > "$gitea/issue-$1.json"
+}
+prd() { row "$1" | awk -F' *\\| *' '{print $3}'; }
+in_feature 1 9
+table="$(work session list)"
+check_criterion "PRD is the story's feature, as its short id with a link, and empty without one" \
+    '[ "$(prd s1)" = "[F9]($plan/milestone/9)" ] && [ "$(prd s2)" = "" ]'
+issue 1 open
+
 checked 30 main0
 table="$(work session list)"
 check_criterion "a check from before the last merge is not passed" '[ "$(state s3)" = "PR open" ]'
@@ -179,11 +191,19 @@ work session set d "$pull/60"
 running a b c d
 table="$(work session list)"
 check_criterion "a pull request is shown with its repo, as open or with its check passed" \
-    '[ "$(row a)" = "| a | [app#20]($pull/20) | PR open |  |" ] && [ "$(state b)" = "check passed" ]'
+    '[ "$(row a)" = "| a |  | [app#20]($pull/20) | PR open |  |" ] && [ "$(state b)" = "check passed" ]'
 check_criterion "a merged one is to test while its story is open, and a closed one says so" \
     '[ "$(state c)" = "to test" ] && [ "$(state d)" = "closed" ]'
 
+in_feature 2 9
+in_feature 3 4
+table="$(work session list)"
+check_criterion "PRD of a pull request is the feature of the story on its For line" \
+    '[ "$(prd a)" = "[F9]($plan/milestone/9)" ] && [ "$(prd b)" = "[F4]($plan/milestone/4)" ] && [ "$(prd d)" = "" ]'
+
 running a c d
+table="$(work session list)"
+check_criterion "a session that is gone still shows its PRD" '[ "$(prd b)" = "[F4]($plan/milestone/4)" ]'
 table="$(work session list)"
 check_criterion "a session no longer seen as running is shown as gone" '[ "$(state b)" = "gone" ] && [ "$(state a)" = "PR open" ]'
 rm "$WORK/running.json"
@@ -238,6 +258,12 @@ table="$(work session list)"
 check_criterion "on GitHub the states come from its issues and pull requests" \
     '[ "$(state h11)" = "in progress" ] && [ "$(state h12)" = "check passed" ] && [ "$(state h13)" = "done" ] && [ "$(state h30)" = "check passed" ]'
 
+jq -n '{state: "OPEN", body: "## Parent\r\n\r\n#9\r\n\r\n## What to build\r\n\r\nSee #7."}' > "$WORK/view-12.json"
+table="$(work session list)"
+prd9="[app#9]($hub/issues/9)"
+check_criterion "on GitHub PRD is the parent of the story, also of the one a pull request closes" \
+    '[ "$(prd h12)" = "$prd9" ] && [ "$(prd h30)" = "$prd9" ] && [ "$(prd h11)" = "" ]'
+
 before="$(cat "$record")"
 check_criterion "on GitHub an address on another host is refused" \
     'refused_saying "not on this repo'\''s GitHub" h11 http://elsewhere.example/club/app/issues/11 &&
@@ -260,6 +286,9 @@ for f in $skill $command; do
     check_criterion "$f runs on haiku with low effort, and may run only the list" \
         "grep -qx 'model: haiku' $f && grep -qx 'effort: low' $f && grep -qx 'allowed-tools: Bash(skali-work session list)' $f"
 done
+check_criterion "the skill says what the PRD column is" \
+    "says $skill 'the PRD of that work' && says $skill 'empty when there is none'"
+check_criterion "and the README names the columns" "says README.md 'Session, PRD, Now, State and Next'"
 check_criterion "and the reasons below it" "says $skill 'the lines below the table'"
 check_criterion "Claude may invoke the command itself" "[ -f $command ] && ! grep -q 'disable-model-invocation' $command"
 
