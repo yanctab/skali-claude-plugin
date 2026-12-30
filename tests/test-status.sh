@@ -148,8 +148,16 @@ done
 check_criterion "the list-queue skill shows the table without details" \
     "[ -f $queue_skill ] && says $queue_skill 'Print the table exactly as received' && says $queue_skill 'Add no details'"
 
+# Text written between two tool calls may never reach the developer, so the
+# tables have to be in the answer that ends the turn.
+check_criterion "it writes nothing until every part has run" \
+    "says $skill 'Write nothing to the developer until the last one has run'"
+check_criterion "then it writes one answer with every table in full" \
+    "says $skill 'Then write one answer with the table of every part, in the order of the list, each in full'"
+check_criterion "a skill's own wish to print its table does not end the status" \
+    "says $skill 'A skill that says to print its table means its place in this answer'"
 check_criterion "the skill shows the tables as the skills do, without details" \
-    "[ -f $skill ] && says $skill 'Show each as that skill says' && says $skill 'Add no details'"
+    "[ -f $skill ] && says $skill 'as its skill says' && says $skill 'Add no details'"
 orchestrate=skills/orchestrate/SKILL.md
 check_criterion "the orchestrator shows the status with the status skill" \
     "says $orchestrate 'For the status tables, load \`skali:status\`' && ! grep -qF '| Session | PRD | Now |' $orchestrate"
