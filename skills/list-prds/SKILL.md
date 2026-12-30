@@ -18,7 +18,7 @@ skali-work feature list
 It prints one table: the open PRDs of the organisation that owns the
 current repo, and for each how many stories it has, and how many are
 closed, to test, being worked on and left. A story is a slice of the PRD.
-Being worked on is in progress, or with a pull request in review. The four
+Being worked on is in progress, or with a pull request open. The four
 counts add up to Stories. On GitHub the merge closes a slice, so To test
 is 0 there.
 

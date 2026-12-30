@@ -201,6 +201,10 @@ check_criterion "Claude may invoke the command itself" \
 says() { tr -s '\n ' ' ' < "$1" | grep -qF -- "$2"; }
 columns='how many stories it has, and how many are closed, to test, being worked on and left'
 
+for f in skills/list-prds/SKILL.md README.md; do
+    check_criterion "$f says being worked on is with a pull request open, not in review" \
+        "says $f 'in progress, or with a pull request open' && ! says $f 'with a pull request in review'"
+done
 check_criterion "the skill shows the table without adding details" \
     "says skills/list-prds/SKILL.md '$columns' && says skills/list-prds/SKILL.md 'Add no details: no story titles, no repos'"
 check_criterion "the command and the README name the new counts" \

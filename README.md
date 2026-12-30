@@ -191,7 +191,7 @@ request. A version goes to production after a tester has tried it.
 **`/skali:list-prds`** lists the open PRDs of the organisation that owns the
 current repo, on GitHub or Gitea, as one table: for each, how many stories
 it has, and how many are closed, to test, being worked on and left. Being
-worked on is in progress, or with a pull request in review. The four add up
+worked on is in progress, or with a pull request open. The four add up
 to the stories; on GitHub, where a merge closes a story, none is to test. It
 does not list the stories. On GitHub a PRD is an issue whose title
 starts with `PRD:`; on Gitea it is a feature.
