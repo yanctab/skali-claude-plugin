@@ -44,7 +44,7 @@ check_criterion "it passes on only what the developer approved" \
 check_criterion "the sessions execute a PRD each" \
     "says 'Ask it to run \`skali:execute\` with the number of its PRD.'"
 check_criterion "the developer sees what each session works on" \
-    "says '| Session | PRD | Now | Done | Waits for |'"
+    "says 'The developer wants to know at any time what each session works on.' && says 'load \`skali:status\`'"
 check_criterion "testers do not test before the merge" \
     "says 'Testers do not test before the merge.'"
 check_criterion "the tester tries the deployed image in the test environment on the latest main" \

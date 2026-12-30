@@ -30,6 +30,7 @@
 #                                              records what a session works on
 #   skali-work session free <name>             clears it
 #   skali-work session list                    each session and its state, as a table
+#   skali-work queue list                      the open pull requests and their checks, as a table
 #
 # "create" prints the URL, and what could not be done on stderr.
 #
@@ -78,6 +79,11 @@
 # the state of the work from the service: not started, in progress, PR in
 # review, check passed, to test or done. A session that "claude agents" no
 # longer lists is gone.
+#
+# "queue list" is the check queue: the open pull requests of every repo of the
+# organisation, by repo, in the order they get their check. The ready ones had
+# theirs and are merged first; then come the drafts, oldest first. The checks
+# are those of "pr view".
 #
 # Only Gitea has a board: "story pass" and "story fail" are refused on GitHub,
 # where a slice closes with its merge.
@@ -921,6 +927,41 @@ session_list() {
     done < <(jq -c '.[]' <<< "$record")
 }
 
+# --- the check queue ---------------------------------------------------------
+
+# Prints [{url, number, draft, repo}] for the open pull requests of the organisation.
+gitea_open_pulls() {
+    pages "repos/issues/search?type=pulls&state=open&owner=${repo%%/*}&limit=50" |
+        jq 'map({url: .html_url, number, draft: .pull_request.draft, repo: .repository.full_name | split("/")[-1]})'
+}
+github_open_pulls() {
+    gh search prs --owner "${repo%%/*}" --state open --archived=false --limit 1000 \
+        --json url,number,isDraft,repository |
+        jq 'map({url, number, draft: .isDraft, repo: .repository.name})'
+}
+
+queue_list() {
+    local pulls entry view check code
+    pulls="$("${service}_open_pulls")"
+    pulls="$(jq -c 'sort_by(.repo, .draft, .number)[]' <<< "$pulls")"
+    if [[ -z "$pulls" ]]; then
+        echo "No open pull requests."
+        return
+    fi
+    printf '| Repo | Pull request | State | Check |\n|---|---|---|---|\n'
+    while read -r entry; do
+        # not after "||", which would let the function go on after a failure
+        set +e
+        view="$(set -e; "${service}_pr_view" "$(jq -r .url <<< "$entry")")"
+        code=$?
+        set -e
+        check=unknown
+        [[ $code -ne 0 ]] || check="$(jq -r .checks <<< "$view")"
+        jq -r --arg check "$check" \
+            '"| \(.repo) | [#\(.number)](\(.url)) | \(if .draft then "draft" else "ready" end) | \($check) |"' <<< "$entry"
+    done <<< "$pulls"
+}
+
 # --- the commands ------------------------------------------------------------
 
 [[ $# -ge 1 ]] || usage
@@ -977,6 +1018,7 @@ case "$service $command" in
     *" session set") session_set "$@" ;;
     *" session free") session_free "$@" ;;
     *" session list") session_list ;;
+    *" queue list") queue_list ;;
 
     *" story create")
         read_options "$@"
