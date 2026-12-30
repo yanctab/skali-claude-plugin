@@ -67,6 +67,7 @@ slice_body() { # <parent> <blocked by>
     issue two 1 "PRD: other repo" 2026-01-02
     issue one 9 "Check before the PRD is closed" 2026-01-04
     issue one 10 "Has a PR" 2026-01-01 "$(slice_body '#2' 'None')" '[{"number": 50, "state": "OPEN", "isDraft": false}]'
+    issue one 16 "Has a draft" 2026-01-01 "$(slice_body '#2' 'None')" '[{"number": 51, "state": "OPEN", "isDraft": true}]'
     issue one 11 "Blocker is closed" 2026-01-01 "$(slice_body '#2' '- Blocked by #20 (closes #9)')"
     issue one 12 "Blocker is open" 2026-01-01 "$(slice_body '#2 (follow-up to #1)' $'- Blocked by #20\n- Blocked by #11')"
     issue one 13 "By hand" 2026-01-01 "$(slice_body '#2' 'None — can start immediately')
@@ -93,12 +94,12 @@ header='| PRD | Title | Stories | Closed | To test | Being worked on | Left |'
 check_criterion "prints one table with these columns, and nothing else" \
     "[ \"\$(head -n 1 <<< \"\$OUT\")\" = '$header' ] && ! grep -qv '^|' <<< \"\$OUT\""
 check_criterion "lists the PRDs only, not their slices or other issues" \
-    "! grep -qE 'Check before|Has a PR|Blocker is|By hand|Blocked in words' <<< \"\$OUT\" && [ \"\$(grep -c '^|' <<< \"\$OUT\")\" -eq 5 ]"
+    "! grep -qE 'Check before|Has a PR|Has a draft|Blocker is|By hand|Blocked in words' <<< \"\$OUT\" && [ \"\$(grep -c '^|' <<< \"\$OUT\")\" -eq 5 ]"
 check_criterion "sorts the PRDs newest first" \
     "[ \"\$(grep -oE '(newer|other repo|older)' <<< \"\$OUT\" | tr '\n' ' ')\" = 'newer other repo older ' ]"
 # the merge closes a slice on GitHub, so none of them waits to be tested
-check_criterion "counts the closed slices, those with a pull request and those left, and escapes a pipe" \
-    "has_row '| [one#2](https://github.com/acme/one/issues/2) | newer \\| piped | 7 | 1 | 0 | 1 | 5 |'"
+check_criterion "counts the closed slices, those with a pull request, a draft too, and those left, and escapes a pipe" \
+    "has_row '| [one#2](https://github.com/acme/one/issues/2) | newer \\| piped | 8 | 1 | 0 | 2 | 5 |'"
 check_criterion "keeps PRDs with the same number in two repos apart" \
     "has_row '| other repo | 0 | 0 | 0 | 0 | 0 |'"
 issue one 1 "PRD: x" 2026-01-01 | page 1001 > "$STUB_DIR/open.json"
@@ -169,7 +170,7 @@ column 1 7 8 10
 column 2 2 5 6
 column 3 3 11
 column 4 1 4
-jq -n '[[{body: "Text\r\n\r\nFor club/plan#6\r\n"}, {body: "For club/plan#7"},
+jq -n '[[{body: "Text\r\n\r\nFor club/plan#6\r\n"}, {body: "For club/plan#7", pull_request: {draft: true}},
     {body: "Follows For club/plan#10"}, {body: null}]]' > "$STUB_DIR/pulls.json"
 run_gitea() {
     (cd "$gitea" && PATH="$STUB_DIR:$PATH" GITEA_CLI_CONFIG_DIR="$STUB_DIR/gt-config" "$OLDPWD/bin/skali-work" feature list 2>&1)
@@ -177,6 +178,7 @@ run_gitea() {
 OUT="$(run_gitea)"
 check_criterion "on Gitea it prints the same columns, and nothing else" \
     "[ \"\$(head -n 1 <<< \"\$OUT\")\" = '$header' ] && ! grep -qv '^|' <<< \"\$OUT\""
+# story 7 is in "Todo" and its only pull request is a draft
 check_criterion "counts stories closed, to test, being worked on and left, which add up to all of them" \
     "has_row '| [F1](http://gitea.test/club/plan/milestone/1) | Borrow \\| a book | 11 | 2 | 3 | 3 | 3 |'"
 check_criterion "a PRD without stories" \

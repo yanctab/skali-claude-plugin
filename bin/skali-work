@@ -67,11 +67,14 @@
 #
 # "feature stories" prints a list of
 #   {number, url, title, status, by_hand, blocked_by, waits_for, pr, repo, here, type}
-#   status      open, working, review (an open pull request), to-test, done
+#   status      open, working, review (an open pull request that is not a
+#               draft), to-test, done. One whose open pull requests are all
+#               drafts is working
 #   by_hand     a person has to do it
 #   blocked_by  the numbers of the stories that come first
 #   waits_for   those of them whose work is not merged yet
-#   pr          the URL of the open pull request, or null
+#   pr          the URL of an open pull request, or null: one that is ready
+#               when there is one, else the first
 #   repo        the repo that the story changes, or null when it does not say
 #   here        whether that is this one; true when it does not say
 #   type        story, bug or test, or null when it does not say
@@ -102,7 +105,8 @@
 # cannot tell the sessions apart. "session set" refuses an address on another
 # host, and work that does not exist. "session list" reads the state of the
 # work from the service: not started, in progress, PR open, check passed,
-# to test, done, merged or closed. A session that "claude agents" no longer
+# to test, done, merged or closed. A story whose open pull requests are all
+# drafts is in progress. A session that "claude agents" no longer
 # lists is gone, and work that cannot be read is unknown: why is said below
 # the table. Its PRD is that of the story, or of the story that the pull
 # request is for, on Gitea by its "For <plan>#<number>" line: the feature
@@ -343,7 +347,7 @@ github_stories() {
     all="$(jq --argjson parent "$parent" "$jq_text"'
         map(select(.body | section("Parent") | capture("^\\s*#(?<n>[0-9]+)") | .n | tonumber == $parent)
             | . + {blocked_by: (.body | section("Blocked by") | numbers)})' <<< "$all")"
-    prs="$(gh pr list --state open --limit 200 --json url,body)"
+    prs="$(gh pr list --state open --limit 200 --json url,body,isDraft)"
     # a blocker can be a story of another feature
     for number in $(jq -r '[.[].blocked_by[]] - [.[].number] | unique[]' <<< "$all"); do
         state="$(gh issue view "$number" --json state --jq .state)"
@@ -355,9 +359,11 @@ github_stories() {
         | ($all + $others | map(select(.state == "OPEN") | .number)) as $unfinished
         | $all | sort_by(.number) | map(
             .number as $n
-            | ([$prs[] | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b")) | .url][0]) as $pr
+            | [$prs[] | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b"))] as $of
+            | ([$of[] | select(.isDraft | not)][0] // $of[0]).url as $pr
             | {number, url, title,
-               status: (if .state != "OPEN" then "done" elif $pr then "review" else "open" end),
+               status: (if .state != "OPEN" then "done" elif any($of[]; .isDraft | not) then "review"
+                   elif $pr then "working" else "open" end),
                by_hand: (.body | by_hand),
                blocked_by, waits_for: [.blocked_by[] | select(IN($unfinished[]))], pr: $pr,
                repo: null, here: true, type: null})'
@@ -471,12 +477,13 @@ places() {
                 'map(select(.repository.full_name == $plan) | {key: (.number | tostring), value: $c}) | from_entries'
     done | jq -s 'add // {}'
 }
-# Prints [{url, state}] for the pull requests that say "For <plan>#<number>".
+# Prints [{url, state, draft}] for the pull requests that say "For <plan>#<number>".
 pulls_of() { # <issue number>
     pages "repos/$plan/issues/$1/timeline" | jq --arg ref "$plan#$1" '
         [.[] | select(.type == "pull_ref") | .ref_issue
             | select((.body // "") | gsub("\r"; "") | split("\n") | any(. == "For " + $ref))
-            | {url: .html_url, state: (if .pull_request.merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end)}]
+            | {url: .html_url, state: (if .pull_request.merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end),
+                draft: .pull_request.draft}]
         | unique_by(.url)'
 }
 
@@ -564,10 +571,12 @@ gitea_stories() {
             --argjson merged "$merged" --argjson pulls "$pulls" --arg this "${repo#*/}" "$jq_text$jq_repo"'
             ($here[$i.number | tostring] // "todo") as $place
             | ($i | repo) as $of
-            | ([$pulls[] | select(.state == "OPEN") | .url][0]) as $pr
+            | [$pulls[] | select(.state == "OPEN")] as $open
+            | ([$open[] | select(.draft | not)][0] // $open[0]).url as $pr
             | . + [{number: $i.number, url: $i.html_url, title: $i.title,
                 status: (if $i.state == "closed" then "done"
-                    elif $pr then "review"
+                    elif any($open[]; .draft | not) then "review"
+                    elif $pr then "working"
                     elif $place == "to-test" or $place == "done" then "to-test"
                     elif $place == "todo" then "open"
                     # merged, and nobody has moved it on the board
@@ -1220,10 +1229,15 @@ gitea_state() { # <address of a story or a pull request>
         return
     fi
     pulls="$(pulls_of "$number")"
-    pr="$(jq -r '[.[] | select(.state == "OPEN") | .url][0] // empty' <<< "$pulls")"
+    pr="$(jq -r '[.[] | select(.state == "OPEN" and (.draft | not)) | .url][0] // empty' <<< "$pulls")"
     if [[ -n "$pr" ]]; then
         view="$(gitea_pr_view "$pr")"
         pull_state "$view"
+        return
+    fi
+    # only drafts: still being worked on, wherever the board has it
+    if jq -e 'any(.state == "OPEN")' <<< "$pulls" > /dev/null; then
+        echo "in progress"
         return
     fi
     find_board
@@ -1250,9 +1264,10 @@ github_state() { # <address of a story or a pull request>
         echo "done"
         return
     fi
-    pr="$(gh pr list -R "${BASH_REMATCH[1]}" --state open --limit 200 --json url,body |
+    # a story with only drafts is still in progress
+    pr="$(gh pr list -R "${BASH_REMATCH[1]}" --state open --limit 200 --json url,body,isDraft |
         jq -r --arg n "${BASH_REMATCH[2]}" \
-            '[.[] | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b")) | .url][0] // empty')"
+            '[.[] | select(.isDraft | not) | select((.body // "") | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? #\($n)\\b")) | .url][0] // empty')"
     if [[ -n "$pr" ]]; then
         view="$(github_pr_view "$pr")"
         pull_state "$view"

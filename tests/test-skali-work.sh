@@ -132,6 +132,28 @@ jq 'map(.body += ("x" * 60000))' "$WORK/short.json" > "$WORK/issues.json"
 check_criterion "slices with long texts are listed too" '[ "$(work feature stories 10 | jq length)" -eq 3 ]'
 mv "$WORK/short.json" "$WORK/issues.json"
 
+# a draft is not in review: its story is still being worked on
+cp "$WORK/prs.json" "$WORK/all-prs.json"
+status_of() { # <story> <draft of each of its open pull requests...>
+    local number="$1"
+    shift
+    jq -n --arg n "$number" '[$ARGS.positional | to_entries[] |
+        {url: "p\(.key + 1)", title: "t", isDraft: (.value == "true"), body: "Closes #\($n)"}]' \
+        --args "$@" > "$WORK/prs.json"
+    work feature stories 10 | jq -r --argjson n "$number" '.[] | select(.number == $n) | "\(.status) \(.pr)"'
+}
+check_criterion "a story whose open pull requests are all drafts is working, and keeps its pull request" \
+    '[ "$(status_of 12 true)" = "working p1" ] && [ "$(status_of 12 true true)" = "working p1" ]'
+check_criterion "one with a pull request that is not a draft is in review" \
+    '[ "$(status_of 12 false)" = "review p1" ] && [[ "$(status_of 12 true false)" == review\ * ]] &&
+     [[ "$(status_of 12 false true)" == review\ * ]]'
+check_criterion "it names the pull request that is ready, also when a draft comes first" \
+    '[ "$(status_of 12 true false)" = "review p2" ] && [ "$(status_of 12 false true)" = "review p1" ] &&
+     [ "$(status_of 12 true false false)" = "review p2" ]'
+check_criterion "a closed story is done also with a draft, and one without a pull request is open" \
+    '[ "$(status_of 11 true)" = "done p1" ] && [ "$(status_of 12)" = "open null" ]'
+mv "$WORK/all-prs.json" "$WORK/prs.json"
+
 # pull requests
 check_criterion "a pull request closes its story, and the maintainer is asked for a review" \
     '[ "$(work pr create --title "feat: a" --body-file "$WORK/text.md" --story 11)" = https://github.com/club/app/pull/30 ] &&

@@ -127,12 +127,13 @@ column() {
     shift
     printf '%s\n' "$@" | jq -s '[map({number: ., repository: {full_name: "club/plan"}})]' > "$gitea/column-$id.json"
 }
-# pull <number> <open|closed> <merged> <story>
+# pull <number> <open|closed> <merged> <story> [draft]
 pull_of() {
     jq -n --arg url "$pull/$1" --arg state "$2" --argjson merged "$3" --arg body "For club/plan#$4" \
-        '{html_url: $url, state: $state, merged: $merged, draft: true, title: "t", user: {login: "agent"},
+        --argjson draft "${5:-false}" \
+        '{html_url: $url, state: $state, merged: $merged, draft: $draft, title: "t", user: {login: "agent"},
           head: {sha: "head\($url | split("/") | last)"}, base: {repo: {full_name: "club/app"}}, body: $body}' > "$gitea/pull-$1.json"
-    jq '[[{type: "pull_ref", ref_issue: {html_url, state, body, pull_request: {merged}}}]]' "$gitea/pull-$1.json" > "$gitea/timeline-$4.json"
+    jq '[[{type: "pull_ref", ref_issue: {html_url, state, body, pull_request: {merged, draft}}}]]' "$gitea/pull-$1.json" > "$gitea/timeline-$4.json"
 }
 checked() { # <pull request> <main it was tested with>
     echo "[[{\"id\": 1, \"context\": \"just lint and test\", \"status\": \"success\", \"description\": \"passed with main $2\"}]]" \
@@ -181,6 +182,25 @@ checked 30 main0
 table="$(work session list)"
 check_criterion "a check from before the last merge is not passed" '[ "$(state s3)" = "PR open" ]'
 checked 30 main1
+
+# a draft is not in review: its story is still being worked on
+pull_of 20 open false 2 true
+pull_of 30 open false 3 true
+table="$(work session list)"
+check_criterion "a story with only a draft pull request is in progress, also when its check passed" \
+    '[ "$(state s2)" = "in progress" ] && [ "$(state s3)" = "in progress" ]'
+# a draft first and one that is ready after it, both for story 3
+cp "$gitea/timeline-3.json" "$WORK/first.json"
+pull_of 31 open false 3
+checked 31 main1
+checked 30 main0 # so that the draft's own state would show
+jq -s '[[.[][][]]]' "$WORK/first.json" "$gitea/timeline-3.json" > "$WORK/both.json"
+cp "$WORK/both.json" "$gitea/timeline-3.json"
+table="$(work session list)"
+check_criterion "with one that is ready too, it has the state of that one" '[ "$(state s3)" = "check passed" ]'
+checked 30 main1
+pull_of 20 open false 2
+pull_of 30 open false 3
 
 rm "$record"
 pull_of 60 closed false 1
@@ -248,7 +268,13 @@ hub=https://github.com/club/app
 echo '{"state": "OPEN"}' > "$WORK/view-11.json"
 echo '{"state": "OPEN"}' > "$WORK/view-12.json"
 echo '{"state": "CLOSED"}' > "$WORK/view-13.json"
-echo "[{\"url\": \"$hub/pull/30\", \"body\": \"Closes #12\"}]" > "$WORK/prs.json"
+# prs <draft of #30> [ready one as well]: the open pull requests of story 12
+prs() {
+    jq -n --arg hub "$hub" --argjson draft "$1" --argjson more "${2:-false}" \
+        '[{url: "\($hub)/pull/30", body: "Closes #12", isDraft: $draft}] +
+         (if $more then [{url: "\($hub)/pull/31", body: "Closes #12", isDraft: false}] else [] end)' > "$WORK/prs.json"
+}
+prs false
 jq -n --arg url "$hub/pull/30" '{url: $url, title: "t", body: "Closes #12", author: {login: "bot"}, state: "OPEN", isDraft: true,
     headRefOid: "abc", mergeable: "MERGEABLE", statusCheckRollup: [{status: "COMPLETED", conclusion: "SUCCESS"}]}' > "$WORK/view-30.json"
 for n in 11 12 13; do work session set "h$n" "$n"; done
@@ -257,6 +283,15 @@ running h11 h12 h13 h30
 table="$(work session list)"
 check_criterion "on GitHub the states come from its issues and pull requests" \
     '[ "$(state h11)" = "in progress" ] && [ "$(state h12)" = "check passed" ] && [ "$(state h13)" = "done" ] && [ "$(state h30)" = "check passed" ]'
+prs true
+table="$(work session list)"
+check_criterion "on GitHub too, a story with only a draft is in progress, and the draft itself has its own state" \
+    '[ "$(state h12)" = "in progress" ] && [ "$(state h30)" = "check passed" ]'
+jq '.url |= sub("30$"; "31") | .isDraft = false | .statusCheckRollup = []' "$WORK/view-30.json" > "$WORK/view-31.json"
+prs true true
+table="$(work session list)"
+check_criterion "with one that is ready too, it has the state of that one" '[ "$(state h12)" = "PR open" ]'
+prs false
 
 jq -n '{state: "OPEN", body: "## Parent\r\n\r\n#9\r\n\r\n## What to build\r\n\r\nSee #7."}' > "$WORK/view-12.json"
 table="$(work session list)"

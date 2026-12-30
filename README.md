@@ -125,8 +125,9 @@ line, as a short id with a link, such as F9. On GitHub it is the issue under
 with `Closes #N` or another closing word. It is empty when there is none. The
 state is read when you ask, and is one of: not started,
 in progress, PR open, check passed, to test, done, merged, closed, gone or
-unknown. Check passed is the check of the newest commit (on GitHub its CI).
-Merged is a merged pull request with no story to test, so on GitHub every
+unknown. A story whose open pull requests are all drafts is in progress; a
+draft that a session works on itself is PR open or check passed. Check passed
+is the check of the newest commit (on GitHub its CI). Merged is a merged pull request with no story to test, so on GitHub every
 merged one; closed is a pull request closed without a merge. A session that
 `claude agents` no longer lists is shown as gone, by its name, so give each
 session a name of its own. Run it in a repo of the project: work on the other
