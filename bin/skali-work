@@ -35,7 +35,7 @@
 #   skali-work pr draft <url>                  a draft again
 #   skali-work pr state <url>                  OPEN, MERGED or CLOSED
 #   skali-work pr merged <url>                 moves its story to "To test"
-#   skali-work session set <name> <story or PR> [--next <story>...]
+#   skali-work session set <name> <story or PR>... [--next <story>...]
 #                                              records what a session works on
 #   skali-work session free <name>             clears it
 #   skali-work session list                    each session, its PRD and its state, as a table
@@ -102,8 +102,10 @@
 # "session" keeps what each of the developer's sessions works on in
 # ~/.local/share/skali/sessions.json ($XDG_DATA_HOME/skali/sessions.json when
 # that is set), not in the service: all agents use one account there, so it
-# cannot tell the sessions apart. "session set" refuses an address on another
-# host, and work that does not exist. "session list" reads the state of the
+# cannot tell the sessions apart. "session set" takes each story and pull
+# request that the session works on now, and replaces what it had. It refuses
+# an address on another host, and work that does not exist. "session list" has
+# a row for each of those, with what comes next on the first. It reads the state of the
 # work from the service: not started, in progress, PR open, check passed,
 # to test, done, merged or closed. A story whose open pull requests are all
 # drafts is in progress. A session that "claude agents" no longer
@@ -1168,34 +1170,39 @@ change_record() { # <jq arguments...>
     mv "$new" "$sessions_file"
 }
 
-session_set() { # <name> <story or PR> [--next <story>...]
-    local name now next=() more=false ref url
-    [[ $# -ge 2 && -n "$2" ]] || usage
-    name="$1" now="$2"
-    shift 2
-    if [[ "$now" =~ $pull_url ]]; then
-        check_pull "$now"
-        now="${now%/}"
-    else
-        check_host "$now"
-        now="$(story_url "$now")"
-    fi
-    check_exists "$now"
+session_set() { # <name> <story or PR>... [--next <story>...]
+    local name current=() next=() more=false work ref url
+    [[ $# -ge 2 && -n "$2" && "$2" != --next ]] || usage
+    name="$1"
+    shift
     while [[ $# -gt 0 ]]; do
         if [[ "$1" == --next ]]; then
             [[ $# -ge 2 && "$2" != --next ]] || fail "--next needs a story" 2
             more=true
-        else
-            $more || fail "unknown argument: $1" 2
+        elif $more; then
             check_host "$1"
             url="$(story_url "$1")"
             check_exists "$url"
             next+=("$url")
+        else
+            [[ "$1" != -* ]] || fail "unknown argument: $1" 2
+            if [[ "$1" =~ $pull_url ]]; then
+                check_pull "$1"
+                url="${1%/}"
+            else
+                check_host "$1"
+                url="$(story_url "$1")"
+            fi
+            check_exists "$url"
+            current+=("$url")
         fi
         shift
     done
+    work="$(printf '%s\n' "${current[@]}" | jq -R . | jq -cs .)"
     ref="$(printf '%s\n' "${next[@]+"${next[@]}"}" | jq -R . | jq -cs 'map(select(. != ""))')"
-    change_record --arg name "$name" --arg now "$now" --argjson next "$ref" '.[$name] = {now: $now, next: $next}'
+    # the first piece is "now", as in a record with one only; the others are "also"
+    change_record --arg name "$name" --argjson work "$work" --argjson next "$ref" \
+        '.[$name] = {now: $work[0], next: $next} + (if $work[1:] == [] then {} else {also: $work[1:]} end)'
 }
 
 session_free() { # <name>
@@ -1329,7 +1336,7 @@ read_work() { # <state | prd> <address>
 }
 
 session_list() {
-    local record="[]" running="" entry name now state prd code said reason reasons=""
+    local record="[]" running="" entry name first now state prd code said reason reasons=""
     if [[ -s "$sessions_file" ]]; then
         record="$(jq -c 'to_entries | sort_by(.key)' "$sessions_file")" ||
             fail "the record of the sessions cannot be read: $sessions_file"
@@ -1346,37 +1353,41 @@ session_list() {
     printf '| Session | PRD | Now | State | Next |\n|---|---|---|---|---|\n'
     while read -r entry; do
         name="$(jq -r .key <<< "$entry")"
-        now="$(jq -r .value.now <<< "$entry")"
-        reason=""
-        if [[ -n "$running" ]] && ! jq -e --arg name "$name" 'any(. == $name)' <<< "$running" > /dev/null; then
-            state=gone
-        else
-            # not after "||", which would let the function go on after a failure
+        first=true
+        # a row for each piece of work
+        while read -r now; do
+            reason=""
+            if [[ -n "$running" ]] && ! jq -e --arg name "$name" 'any(. == $name)' <<< "$running" > /dev/null; then
+                state=gone
+            else
+                # not after "||", which would let the function go on after a failure
+                set +e
+                state="$(shopt -s inherit_errexit; set -e; read_work state "$now" 2> "$said")"
+                code=$?
+                set -e
+                [[ $code -eq 0 ]] || state=unknown
+                # kept for below: written now, it would land inside the table
+                [[ ! -s "$said" ]] || reason="$(paste -sd ' ' "$said")"
+                [[ -z "$reason" ]] || reasons+="- $name: $reason"$'\n'
+                : > "$said"
+            fi
             set +e
-            state="$(shopt -s inherit_errexit; set -e; read_work state "$now" 2> "$said")"
+            prd="$(shopt -s inherit_errexit; set -e; read_work prd "$now" 2> "$said")"
             code=$?
             set -e
-            [[ $code -eq 0 ]] || state=unknown
-            # kept for below: written now, it would land inside the table
-            [[ ! -s "$said" ]] || reason="$(paste -sd ' ' "$said")"
-            [[ -z "$reason" ]] || reasons+="- $name: $reason"$'\n'
+            [[ $code -eq 0 ]] || prd=""
+            # once, when the state could not be read for the same reason
+            [[ ! -s "$said" || "$(paste -sd ' ' "$said")" == "$reason" ]] ||
+                reasons+="- $name: $(paste -sd ' ' "$said")"$'\n'
             : > "$said"
-        fi
-        set +e
-        prd="$(shopt -s inherit_errexit; set -e; read_work prd "$now" 2> "$said")"
-        code=$?
-        set -e
-        [[ $code -eq 0 ]] || prd=""
-        # once, when the state could not be read for the same reason
-        [[ ! -s "$said" || "$(paste -sd ' ' "$said")" == "$reason" ]] ||
-            reasons+="- $name: $(paste -sd ' ' "$said")"$'\n'
-        : > "$said"
-        jq -r --arg state "$state" --arg prd "$prd" '
-            def link: . as $url
-                | (capture("/(?<repo>[^/]+)/pulls?/(?<n>[0-9]+)$") // {repo: "", n: ($url | split("/")[-1])})
-                | "[\(.repo)#\(.n)](\($url))";
-            "| \(.key | gsub("\\|"; "\\|")) | \($prd) | \(.value.now | link) | \($state) | \(.value.next | map(link) | join(", ")) |"' \
-            <<< "$entry"
+            jq -r --arg now "$now" --arg state "$state" --arg prd "$prd" --argjson first "$first" '
+                def link: . as $url
+                    | (capture("/(?<repo>[^/]+)/pulls?/(?<n>[0-9]+)$") // {repo: "", n: ($url | split("/")[-1])})
+                    | "[\(.repo)#\(.n)](\($url))";
+                "| \(.key | gsub("\\|"; "\\|")) | \($prd) | \($now | link) | \($state) | \(if $first then .value.next | map(link) | join(", ") else "" end) |"' \
+                <<< "$entry"
+            first=false
+        done < <(jq -r '.value | .now, .also[]?' <<< "$entry")
     done < <(jq -c '.[]' <<< "$record")
     rm -f "$said"
     [[ -z "$reasons" ]] || printf '\n%s' "$reasons"

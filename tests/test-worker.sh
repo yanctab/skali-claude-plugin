@@ -46,6 +46,9 @@ check_criterion "a refused command is not reworded" \
     "says 'Never write the command another way so that the hook misses it'"
 check_criterion "a force push is only to its own branch, with a lease" \
     "says 'push with \`--force-with-lease=<branch>:<old commit>\`. Never force-push another branch.'"
+check_criterion "a second piece of work is recorded by the orchestrating session, which is told of each" \
+    "says '\`skali-work session set <session> <story or PR> <story or PR>\`' &&
+     says 'You do not write that record' && says 'name every one you have open'"
 check_criterion "a worker may start before the orchestrating session" \
     "says 'Say that you wait for the orchestrating session.'"
 check_criterion "the developer can follow it in its shell" \

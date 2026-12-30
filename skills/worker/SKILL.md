@@ -144,6 +144,12 @@ Send the orchestrating session a short message when:
 - you are stuck, or wait for an answer
 - your PRD has no slice left that you can start
 
+The orchestrating session records what you work on. You do not write that
+record: a `set` of yours would replace what it keeps. It records a second
+piece of work by naming both in one command, `skali-work session set
+<session> <story or PR> <story or PR>`. So when more than one pull request
+or story of yours is open, name every one you have open in your message.
+
 Say only what you have checked. Do not send a message just to confirm one,
 unless you were asked something.
 

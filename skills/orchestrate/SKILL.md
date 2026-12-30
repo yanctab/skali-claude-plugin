@@ -115,10 +115,16 @@ it reports, check with `skali-work story view` that the comment is there,
 then give the story to a worker. Say in your list for the developer when a
 choice is waiting.
 
-Record what you gave out: `skali-work session set <session> <story or PR> --next <story>...`,
+Record what you gave out: `skali-work session set <session> <story or PR>... --next <story>...`,
 with the name ListAgents gives, the story or pull request it works on now,
 and the stories that come after it. For a PRD, those are its first slice
-and then the other ones in order. A `set` replaces what the session had.
+and then the other ones in order.
+
+A session can have a second piece of work, for example an open pull request
+that waits and a story in another PRD. Then name each of them, also when
+they are of different PRDs, before `--next`: a PRD whose work is not named
+looks as if nobody works on it. A `set` replaces what the session had, so
+to add or drop one, give the whole list again, with its `--next`.
 
 A session that already works on something finishes that first. Its work
 is not finished while one of its pull requests is open: a draft that waits

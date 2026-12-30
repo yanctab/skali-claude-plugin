@@ -246,6 +246,33 @@ running "x|y"
 check_criterion "a pipe in a name does not break the table" 'work session list | grep -qF "| x\\|y |"'
 rm "$record"
 
+# --- several pieces of work in one session ---
+in_feature 1 9
+check_criterion "set takes several stories and pull requests" \
+    'work session set w 1 "$pull/30" --next 6 && [ "$(work session list | wc -l)" -eq 4 ]'
+running w
+table="$(work session list)"
+check_criterion "each has a row with its PRD and state, and Next stands on the first only" \
+    '[ "$(sed 1,2d <<< "$table")" = "| w | [F9]($plan/milestone/9) | [#1]($plan/issues/1) | in progress | [#6]($plan/issues/6) |
+| w | [F4]($plan/milestone/4) | [app#30]($pull/30) | check passed |  |" ]'
+before="$(cat "$record")"
+check_criterion "one that is refused leaves the whole record as before" \
+    'refused w 1 999 && refused w 1 F3 && refused w 1 --soon'
+rm "$record"
+
+work session set w 1 "$pull/30"
+running other
+table="$(work session list)"
+check_criterion "a session that is gone still shows the PRD of each piece, so none looks unstaffed" \
+    '[ "$(prd w | paste -sd " ")" = "[F9]($plan/milestone/9) [F4]($plan/milestone/4)" ]'
+running w
+# as written before a session could hold more than one
+echo "{\"w\": {\"now\": \"$plan/issues/1\", \"next\": [\"$plan/issues/6\"]}}" > "$record"
+table="$(work session list)"
+check_criterion "a record with one Now reads as before" \
+    '[ "$(sed 1,2d <<< "$table")" = "| w | [F9]($plan/milestone/9) | [#1]($plan/issues/1) | in progress | [#6]($plan/issues/6) |" ]'
+rm "$record"
+
 # --- GitHub ---
 cat > "$WORK/bin/gh" << 'FAKE'
 #!/bin/bash
@@ -324,6 +351,9 @@ done
 check_criterion "the skill says what the PRD column is" \
     "says $skill 'the PRD of that work' && says $skill 'empty when there is none'"
 check_criterion "and the README names the columns" "says README.md 'Session, PRD, Now, State and Next'"
+check_criterion "it says how several pieces of work show" \
+    "says $skill 'one row for each piece of work' && says $skill 'what comes next stands on the first row of the session only' &&
+     says README.md 'one row for each piece of work'"
 check_criterion "and the reasons below it" "says $skill 'the lines below the table'"
 check_criterion "Claude may invoke the command itself" "[ -f $command ] && ! grep -q 'disable-model-invocation' $command"
 
@@ -334,7 +364,7 @@ for f in $orchestrate commands/orchestrate.md; do
         "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list)'"
 done
 check_criterion "the orchestrator records the work it gives out" \
-    "says $orchestrate 'Record what you gave out: \`skali-work session set <session> <story or PR> --next <story>...\`'"
+    "says $orchestrate 'Record what you gave out: \`skali-work session set <session> <story or PR>... --next <story>...\`'"
 check_criterion "and when it changes or is finished" \
     "says $orchestrate 'update the record first' && says $orchestrate '\`skali-work session free <session>\`'"
 check_criterion "and reads it after a restart" "says $orchestrate 'After a restart, read \`skali-work session list\` first'"
