@@ -397,7 +397,7 @@ Hooks stop the mistakes that prose rules do not:
 | refuse push to main | `git push` to `main`/`master` is refused |
 | refuse git merge | `git merge` is refused; pull requests are squash-merged |
 | refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
-| guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates |
+| guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates; a recipe that only takes `sync` as an argument, such as a tile's `just run demo teams sync`, is not |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
 | rebase before PR | `gh pr create` or `skali-work pr create` on a branch that conflicts with `origin/main` is refused; a branch that is only behind is fine (PRs are squash-merged) |
 | validate before push | in a plugin repo, `claude plugin validate` must pass before a push |
