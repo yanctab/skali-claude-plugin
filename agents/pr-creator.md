@@ -1,9 +1,9 @@
 ---
 name: pr-creator
-description: Pushes the current branch and opens a pull request, on GitHub or Gitea. Always invoked with a title and body. Returns the PR URL.
+description: Pushes the current branch and opens a pull request, or updates the open one, on GitHub or Gitea. Always invoked with a title and body. Returns the PR URL.
 model: haiku
 effort: low
-tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work pr create *)
+tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work pr create *), Bash(skali-work pr edit *), Bash(skali-work pr comment *)
 ---
 
 You are opening a pull request for the current branch.
@@ -13,6 +13,9 @@ You will be given:
 - **body** — the PR description
 - **story** (optional) — the story it is for, a number or a URL
 - **`--draft`** (optional) — open the pull request as a draft
+- **pr** (optional) — the URL of the branch's pull request, when it is
+  open already
+- **attach** (optional) — files to add to it, such as screenshots
 
 The title becomes the commit subject on `main`, since pull requests are
 squash-merged: `<type>(<scope>): <summary>`. The type is one of feat, fix,
@@ -70,6 +73,25 @@ skali-work pr create --title "<title>" --body-file <dir>/body.md
 
 Add `--story <story>` when you were given a story: the program writes the
 line that links the two. Add `--draft` when you were given `--draft`.
+
+When you were given **pr**, open no second one. Replace its title and
+description instead, with the body in the same kind of file:
+
+```
+skali-work pr edit <url> --title "<title>" --body-file <dir>/body.md
+```
+
+The line that links the story stays, and so does whether it is a draft.
+
+When you were given **attach**, add the files in a comment, after the pull
+request is open or updated:
+
+```
+skali-work pr comment <url> --attach <file>...
+```
+
+On GitHub these can only be images and videos. If it is refused, return the
+URL of the pull request all the same, with the message.
 
 If it is refused because the repo has no draft pull requests, do not
 open the pull request without `--draft` instead: return failure to the

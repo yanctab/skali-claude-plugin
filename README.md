@@ -248,6 +248,16 @@ it was planned in, or another one with `--repo`. A session can only start
 stories of the repo it is in. The list of PRDs shows the repos of each, taken
 from its stories.
 
+A pull request is kept current with the same program, on both services.
+`skali-work pr edit <url> --title <t> --body-file <f>` replaces its title and
+description; the line that links it to its story stays, and a draft stays a
+draft. `skali-work pr comment <url> --attach <file>...` adds a comment with
+the files, such as the screenshots a story asks for. With `--body-file <f>`
+before `--attach`, the text of `<f>` is above them; without it the comment
+names the files. On GitHub these can only
+be images and videos, and it needs a `gh` whose `pr comment` has `--attach`.
+Both refuse a pull request on another host.
+
 A second label says what it is: `type/story` for something new or changed,
 `type/bug` for a fault, or `type/test` for a manual test of finished work.
 A test session runs a manual test, or you do when it is also marked by hand; a

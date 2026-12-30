@@ -22,7 +22,7 @@ check_criterion() {
 mkdir -p "$WORK/bin" "$WORK/home/.config/skali-agents"
 cat > "$WORK/bin/gh" << 'FAKE'
 #!/bin/bash
-echo "$*" | sed -E 's# /[^ ]*/tmp[^ ]*# FILE#g' >> "$WORK/calls"
+echo "$*" | sed -E 's#(--body-file) [^ ]+#\1 FILE#g' >> "$WORK/calls"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --body-file) cp "$2" "$WORK/body"; shift ;;
@@ -219,6 +219,92 @@ check_criterion "the check is Gitea's; GitHub has CI" '! work pr check "$url" &&
 check_criterion "a test closes or moves nothing on GitHub" \
     '! work story pass 11 && ! work story fail 11 --body-file "$WORK/text.md" && [ ! -s "$WORK/calls" ]'
 check_criterion "GitHub has no board: starting a story asks nothing" 'work story start 11 && [ ! -s "$WORK/calls" ]'
+
+# a pull request's title and description are replaced
+echo '{"body": "Old text.\r\n\r\nCloses #11\r\n"}' > "$WORK/view-30.json"
+check_criterion "pr edit replaces the title and the description from a file" \
+    'work pr edit "$url" --title "fix: b" --body-file "$WORK/long.md" && grep -q "^pr edit $url --title fix: b --body-file" "$WORK/calls" &&
+     head -n 1 "$WORK/body" | grep -qx "## Summary"'
+check_criterion "and keeps the line that closes its story" '[ "$(tail -n 1 "$WORK/body")" = "Closes #11" ]'
+printf 'New.\n\nCloses #11\n' > "$WORK/new.md"
+check_criterion "which is not written twice" \
+    'work pr edit "$url" --title "fix: b" --body-file "$WORK/new.md" && cmp -s "$WORK/body" "$WORK/new.md"'
+check_criterion "it refuses a title that is no Conventional Commit, and an empty description" \
+    '! work pr edit "$url" --title "Better words" --body-file "$WORK/new.md" && [ ! -s "$WORK/calls" ] &&
+     ! work pr edit "$url" --title "fix: b" --body-file "$WORK/empty.md" && [ ! -s "$WORK/calls" ]'
+check_criterion "and an option that only belongs to pr create" \
+    '! work pr edit "$url" --title "fix: b" --body-file "$WORK/new.md" --draft && [ ! -s "$WORK/calls" ]'
+
+# files are attached to a comment
+: > "$WORK/a.png"
+: > "$WORK/b b.png"
+check_criterion "pr comment adds a comment with the files attached" \
+    'work pr comment "$url" --attach "$WORK/a.png" "$WORK/b b.png" &&
+     grep -qx "pr comment $url --body Attached: a.png, b b.png --attach $WORK/a.png --attach $WORK/b b.png" "$WORK/calls"'
+printf 'The menu at 360 px.\n' > "$WORK/note.md"
+check_criterion "with --body-file its text is the comment, above the files" \
+    'work pr comment "$url" --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
+     grep -qx "pr comment $url --body The menu at 360 px. --attach $WORK/a.png" "$WORK/calls"'
+no_comment() { # <arguments of pr comment...>: exit 2, and nothing was asked
+    local code=0
+    work pr comment "$@" || code=$?
+    [ "$code" -eq 2 ] && [ ! -s "$WORK/calls" ]
+}
+check_criterion "not without a file, or with one that cannot be read" \
+    'no_comment "$url" && no_comment "$url" --attach && no_comment "$url" "$WORK/a.png" &&
+     no_comment "$url" --attach "$WORK/a.png" "$WORK/none.png" && no_comment "$url" --attach "$WORK"'
+check_criterion "not with a text file that is missing or empty, or --body-file after the files" \
+    'no_comment "$url" --body-file "$WORK/none.md" --attach "$WORK/a.png" &&
+     no_comment "$url" --body-file "$WORK/empty.md" --attach "$WORK/a.png" &&
+     no_comment "$url" --body-file --attach "$WORK/a.png" &&
+     no_comment "$url" --attach "$WORK/a.png" --body-file "$WORK/note.md"'
+
+another_host() { # <address>: pr edit and pr comment refuse it, as session set does
+    local code=0
+    work pr edit "$1" --title "fix: b" --body-file "$WORK/new.md" || code=$?
+    [ "$code" -eq 2 ] && grep -q "Nothing was done" "$WORK/notes" && ! grep -qE "PATCH|^pr " "$WORK/calls" || return 1
+    code=0
+    work pr comment "$1" --attach "$WORK/a.png" || code=$?
+    [ "$code" -eq 2 ] && grep -q "Nothing was done" "$WORK/notes" && ! grep -qE "PATCH|^pr " "$WORK/calls"
+}
+check_criterion "a pull request elsewhere is refused on GitHub" \
+    'another_host https://example.org/club/app/pull/30 && another_host "http://gitea.localhost:3000/club/app/pulls/30"'
+
+# the same on Gitea, with a stand-in for gt
+cat > "$WORK/bin/gt" << 'FAKE'
+#!/bin/bash
+[[ "$1" != --version ]] || { echo "https://gitea.com/gitea/cli/releases/tag/v2.3.0"; exit; }
+echo "$*" >> "$WORK/calls"
+case "$*" in
+    "api repos/club/plan --jq .html_url") echo "http://gitea.localhost:3000/club/plan" ;;
+    "api repos/club/app/pulls/30") cat "$WORK/pull.json" ;;
+    "api -X PATCH repos/club/app/pulls/30 --input -") cat > "$WORK/sent" ;;
+esac
+FAKE
+chmod +x "$WORK/bin/gt"
+service gitea
+git -C "$WORK/repo" remote set-url origin http://gitea.localhost:3000/club/app.git
+gitea_url=http://gitea.localhost:3000/club/app/pulls/30
+printf 'New.\n' > "$WORK/new.md"
+jq -n '{draft: false, body: "Old.\n\n\nFor club/plan#11\n"}' > "$WORK/pull.json"
+check_criterion "pr edit replaces them on Gitea too, and keeps the line that names its story" \
+    'work pr edit "$gitea_url" --title "fix: b" --body-file "$WORK/new.md" &&
+     [ "$(jq -r .title "$WORK/sent")" = "fix: b" ] && [ "$(jq -r .body "$WORK/sent")" = "$(printf "New.\n\n\nFor club/plan#11")" ]'
+jq -n '{draft: true, body: ""}' > "$WORK/pull.json"
+check_criterion "a draft stays a draft, which Gitea tells by its title" \
+    'work pr edit "$gitea_url" --title "fix: b" --body-file "$WORK/new.md" && [ "$(jq -r .title "$WORK/sent")" = "WIP: fix: b" ]'
+check_criterion "pr comment attaches the files on Gitea too" \
+    'work pr comment "$gitea_url" --attach "$WORK/a.png" --attach "$WORK/b b.png" &&
+     grep -qx "pr comment create $gitea_url --body Attached: a.png, b b.png --attachment $WORK/a.png --attachment $WORK/b b.png" "$WORK/calls"'
+check_criterion "and with its text on Gitea" \
+    'work pr comment "$gitea_url" --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
+     grep -qx "pr comment create $gitea_url --body The menu at 360 px. --attachment $WORK/a.png" "$WORK/calls"'
+check_criterion "and on Gitea, also with the same path" \
+    'another_host http://elsewhere.example/club/app/pulls/30 && grep -q "is not on this repo.s Gitea, http://gitea.localhost:3000" "$WORK/notes" &&
+     another_host https://github.com/club/app/pull/30'
+service github
+git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
+rm "$WORK/bin/gt"
 
 # the login of a session on Gitea
 mkdir -p "$WORK/home/.config/skali-factory/gt"
