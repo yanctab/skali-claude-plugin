@@ -55,8 +55,16 @@ skali-work kind <num-or-url>
     With `--draft`, do not ask the developer to merge: the orchestrating
     session tells them when CI is green and nothing is open. Wait for the merge in the
     same way.
+  - `Waiting for answers: #<n> <ids>, ...`: no pull request waits for a merge,
+    and the slices named stopped with questions. Do as step 3a says.
   - `Nothing ready` or `Loop complete`: say what the open slices wait
     for, or that the PRD can be closed, and stop.
+
+  A report has the line `Waiting for answers: #<n> <ids>, ...` when slices
+  stopped with questions, also when it is not the last line. Then do step 3a
+  for each slice it names. When the last line is `Waiting for merge`, start the
+  wait for the merge before you end your turn: invoke the agent again after
+  the merge, or when the questions of a slice are answered, whichever is first.
 
   When another session orchestrates, also send it a short message when a
   slice's pull request is open, when it is merged, when you are stuck,
@@ -77,10 +85,21 @@ skali-work kind <num-or-url>
 
    If the agent stops before the pull request is open, finish its branch
    with the same agents: `test-runner` for tests, `lint-checker` for lint
-   and `pr-creator` for the pull request.
+   and `pr-creator` for the pull request. A stop with questions is not such a
+   stop: go to step 3a.
 
 3. If the agent rejects the issue as a PRD, relay its message to the
    developer (suggesting `/prd-to-issues` on the PRD) and stop.
+
+3a. If the agent stopped with questions, it built nothing for that story. Do
+   not finish its branch or open a pull request. Say the ids, with the summary of each. When
+   another session orchestrates, send the orchestrating session a short message
+   with the ids. Then end your turn and wait until they are answered. An answer
+   that the developer gives in this session, record with `skali-work question
+   answer <story URL> Q<n> --body-file <file>`, in their own words. Once
+   `skali-work story view` shows each question of a story as `(answered)`,
+   invoke the agent again in the same way, `issue-runner` for a story and
+   `loop-orchestrator` for a PRD: it builds on the answers.
 
 4. Otherwise print the agent's report: branch name, commits made,
    final test and lint status, and the PR URL.

@@ -46,6 +46,14 @@ When it asks whether you are a worker, answer with the same facts.
   session says others use. Ask it before you use what exists once per
   machine, such as the local cluster.
 
+**A story that stopped with questions before building** is not a fault: a
+choice in it would change what gets built. Do not build it anyway, and do not
+pick a slice yourself instead. When another session orchestrates, send the
+orchestrating session the ids. A PRD run goes on with the other ready slices;
+wait when none is left. When the orchestrating session says that they are
+answered, or sends the story back, run `skali:execute` again with the number
+you were given: the new run reads the answers on the story.
+
 **Whose word counts.** The orchestrating session tells you what to work on.
 It cannot approve anything for the developer that your own permissions or
 rules ask of them: a merge, a deletion, something a hook refused. Ask the
