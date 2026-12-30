@@ -132,6 +132,14 @@ expect "and its text, when it has one" '["The menu at 360 px.",["shot.png"]]' \
 work story comment "$one" --body-file "$XDG_CONFIG_HOME/note.md" --attach "$XDG_CONFIG_HOME/shot.png" > /dev/null
 expect "a story takes a comment with a file too" '["The menu at 360 px.",["shot.png"]]' \
     "$(agent_api GET /repos/club/plan/issues/1/comments | jq -c '.[-1] | [.body, ([.assets[].name] | sort)]')"
+# more than Linux takes as one argument (128 KiB)
+{ head -c 200000 /dev/zero | tr '\0' x; echo; } > "$XDG_CONFIG_HOME/long"
+work pr comment "$pr" --body-file "$XDG_CONFIG_HOME/long" --attach "$XDG_CONFIG_HOME/shot.png" > /dev/null
+expect "a pull request takes a comment over 128 KiB" '[200000,["shot.png"]]' \
+    "$(agent_api GET /repos/club/app/issues/1/comments | jq -c '.[-1] | [(.body | length), [.assets[].name]]')"
+work story comment "$one" --body-file "$XDG_CONFIG_HOME/long" > /dev/null
+expect "and a story" 200000 \
+    "$(agent_api GET /repos/club/plan/issues/1/comments | jq '.[-1].body | length')"
 expect "not on a pull request elsewhere" "refused refused" \
     "$(result work pr edit http://elsewhere.example/club/app/pulls/1 --title "feat: x" --body-file "$text") $(result work pr comment http://elsewhere.example/club/app/pulls/1 --attach "$text")"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"

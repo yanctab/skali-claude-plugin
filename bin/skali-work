@@ -879,11 +879,12 @@ post_comment() { # <issue | pr> <url>
     for file in "${comment_files[@]+"${comment_files[@]}"}"; do
         names+="${names:+, }${file##*/}"
     done
-    command+=(--body "${comment_text:-Attached: $names}")
+    command+=(--body-file -)
     for file in "${comment_files[@]+"${comment_files[@]}"}"; do
         command+=("$flag" "$file")
     done
-    "${command[@]}"
+    # on stdin: the text can be too long for an argument
+    "${command[@]}" < <(printf '%s' "${comment_text:-Attached: $names}")
 }
 
 pr_comment() { # <url> [--body-file <f>] --attach <file>...
