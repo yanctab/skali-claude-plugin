@@ -49,6 +49,18 @@ for command in 'git status' 'just --list | grep sync' 'cat scripts/sync.sh' 'ech
     expect allow worker "$command"
 done
 
+# a tile's own sync is not the sync to GitHub: sync is not the recipe
+for command in 'just run demo teams sync' 'just run demo teams sync --full' 'just run demo teams sync club' \
+    'cd ../skali && just run demo teams sync club' 'just test teams sync club'; do
+    expect allow worker "$command"
+done
+# the sync recipe after just's own options or overrides
+for command in 'just -f ../skali-factory/justfile sync club app' 'just --justfile=../skali-factory/justfile sync club app' \
+    'just --working-directory ../skali-factory sync club app' 'just -d ../skali-factory -f ../skali-factory/justfile sync club app' \
+    'just --dotenv-load sync club app' 'just X=1 sync club app'; do
+    expect refuse worker "$command"
+done
+
 # the sync run as a command, also inside $( ) or after a pipe
 for command in 'echo $(scripts/sync.sh club app)' 'true | ../skali-factory/scripts/sync.sh club app' \
     $'cat > x <<\'E\'\ntext\nE\njust sync club app --open' 'echo "$(just sync club app)"' \
