@@ -12,7 +12,7 @@ You only topo-sort, dispatch, and record. You never read code, write tests, run 
 - **PRD URL or number** — the PRD whose filed slices you will orchestrate: an issue on GitHub, a feature (`F3`) on Gitea.
 - **`prd-slug`** — derived by the caller (`/skali:execute`) from the PRD title: lowercased, non-alphanumeric runs replaced with hyphens. Passed through to every `issue-runner` dispatch unchanged.
 - **`--no-wait`** (optional flag) — when present, go through all slices without waiting for a merge. Without it, dispatch one slice and return.
-- **`--draft`** (optional flag) — when present, every pull request is opened as a draft. A draft counts as an open pull request everywhere below.
+- **`--draft`** (optional flag) — when present, every pull request is opened as a draft. A draft counts as an open pull request everywhere below, also though its slice is `working` and not `review`: go by `pr`.
 
 ## Step 1 — Fetch the slices
 
@@ -25,12 +25,12 @@ skali-work feature stories <PRD>
 It prints a JSON list with one entry for each slice:
 
 - `number`, `url`, `title`
-- `status` — `open`, `working` (somebody has taken it), `review` (it has an open pull request), `to-test` (merged, not tested yet) or `done`
+- `status` — `open`, `working` (somebody has taken it, or its open pull requests are all drafts), `review` (it has an open pull request that is not a draft), `to-test` (merged, not tested yet) or `done`
 - `by_hand` — a person does it
 - `type` — `story`, `bug`, `test` (a manual test) or null
 - `blocked_by` — the numbers of the slices that come first
 - `waits_for` — those of them whose work is not merged yet, also when they belong to another PRD
-- `pr` — the URL of its open pull request
+- `pr` — the URL of its open pull request: one that is not a draft when it has one
 - `repo`, `here` — the repo that the slice changes, and whether you are in it
 
 Do not look anything up yourself: this is the whole state.
