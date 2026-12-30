@@ -73,7 +73,11 @@ skali-work kind <num-or-url>
 - If it is a `story`, fall through to step 2
   unchanged.
 
-2. Invoke the `issue-runner` agent with the issue reference. Pass
+2. A branch that the orchestrating session hands over to you to finish,
+   continue as your own: pass the branch and the link of its draft on to
+   `issue-runner`. Otherwise never touch the branches of another session.
+
+   Invoke the `issue-runner` agent with the issue reference. Pass
    `--draft` on to it when you were given it, and to `pr-creator` below.
    The agent will:
    - Fetch the issue and reject it if it looks like a PRD (so `/execute`
