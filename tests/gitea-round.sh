@@ -148,6 +148,28 @@ expect "for a pull request the feature is that of the story it is for" \
 work story move 1 todo
 expect "the list counts a story in review as being worked on" "| 3 | 0 | 0 | 1 | 2 |" \
     "$(work feature list | grep -o '| 3 | .*')"
+
+# --- a draft is not in review ---
+work session set worker 1
+work pr draft "$pr"
+expect "a story with only a draft pull request is working, and keeps it" "[\"working\",\"$pr\"]" \
+    "$(stories '.[0] | [.status, .pr]')"
+expect "the list counts it as being worked on, also from Todo" "| 3 | 0 | 0 | 1 | 2 |" \
+    "$(work feature list | grep -o '| 3 | .*')"
+expect "and the session list says that it is in progress" "in progress" "$(state)"
+git checkout --quiet -b feat/search-more
+git commit --quiet --allow-empty -m "feat: search more"
+git push --quiet -u origin feat/search-more 2> /dev/null
+more=$(work pr create --title "feat: search more" --body-file "$text" --story "$one" 2> /dev/null)
+expect "with a pull request that is ready too it is in review" "review PR open" \
+    "$(stories '.[0].status' | tr -d '"') $(state)"
+expect "and it names that one, not the draft before it" "$more" "$(stories '.[0].pr' | tr -d '"')"
+agent_api PATCH "/repos/club/app/pulls/${more##*/}" '{"state":"closed"}' > /dev/null
+expect "a closed one does not count" working "$(stories '.[0].status' | tr -d '"')"
+# "pr ready" wants a check; on Gitea the title alone makes a draft
+agent_api PATCH "/repos/club/app/pulls/${pr##*/}" '{"title":"feat: search books"}' > /dev/null
+expect "it is in review again when its pull request is ready again" "review PR open" \
+    "$(stories '.[0].status' | tr -d '"') $(state)"
 work story move 1 in-progress
 expect "it is open" OPEN "$(work pr state "$pr")"
 expect "a story does not move before the merge" refused "$(result work pr merged "$pr")"

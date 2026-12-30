@@ -25,7 +25,8 @@ under "## Parent" on GitHub. It is empty when there is none. The state
 is one of: not started, in progress, PR open, check passed, to test,
 done, merged, closed, gone or unknown. Merged is a merged pull request with no
 story to test, closed one that was closed without a merge, gone a session
-that is no longer running, and unknown work that could not be read.
+that is no longer running, and unknown work that could not be read. A story
+whose open pull requests are all drafts is in progress.
 
 Print the table exactly as received, with every row, and after it the lines
 below the table, when there are any: they say why a state is unknown or a
