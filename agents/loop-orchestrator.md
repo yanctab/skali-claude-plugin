@@ -72,7 +72,8 @@ For each slice in topological order that Step 2 does not rule out:
    - `--draft`, when you were given it, also when you dispatch a slice once more
 2. Capture the PR URL from the `issue-runner` report.
 3. If `issue-runner` rejects the slice (e.g. already implemented), record it as skipped and continue.
-4. If `issue-runner` returns without a PR URL because a check was still running, dispatch it once more to finish the slice. Pass on the branch, the commit, and which checks passed on that commit, are still running or have not started, so that it does not run a passed check again.
+4. If `issue-runner` stopped with questions, it put them on the slice and built nothing. Record the slice as waiting for answers, with the ids, and go on with the other ready slices, also with `--no-wait`. Never dispatch a slice that depends on it, directly or through others. Stop only when no ready slice is left.
+5. If `issue-runner` returns without a PR URL because a check was still running, dispatch it once more to finish the slice. Pass on the branch, the commit, and which checks passed on that commit, are still running or have not started, so that it does not run a passed check again.
 
 ## Step 5 — One slice at a time
 
@@ -88,10 +89,13 @@ Report each slice's outcome:
 
 | Slice | Title | Status | PR URL |
 |-------|-------|--------|--------|
-| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / by hand / manual test / for the repo <name> / skipped / halted | url |
+| #N    | ...   | pull request open / being worked on / to be tested / waiting on #n / waiting for answers / by hand / manual test / for the repo <name> / skipped / halted | url |
+
+When a slice stopped with questions, the summary has the line `Waiting for answers: #<n> <ids>, ...`, with each stopped slice and the id of each of its questions: above the closing line when another one ends the report.
 
 End with one of:
 - `Waiting for merge: <PR URL>` when a slice has an open pull request.
+- `Waiting for answers: #<n> <ids>, ...` when no slice has an open pull request and a slice stopped with questions.
 - `Nothing ready: <what the slices wait for>.` when open slices are left and none can be dispatched.
 - `Loop complete: every slice is merged.` Manual tests do not count here. Add `To be tested: #<n>, ...` when slices are `to-test`, or are manual tests that are not done.
 - `Loop halted: <reason>.`
