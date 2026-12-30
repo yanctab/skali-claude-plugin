@@ -17,15 +17,15 @@ check_criterion() {
     fi
 }
 
-# The stand-in writes down its arguments and the body file, and answers from
-# files.
+# The stand-in writes down its arguments and the body file, "-" being stdin,
+# and answers from files.
 mkdir -p "$WORK/bin" "$WORK/home/.config/skali-agents"
 cat > "$WORK/bin/gh" << 'FAKE'
 #!/bin/bash
 echo "$*" | sed -E 's#(--body-file) [^ ]+#\1 FILE#g' >> "$WORK/calls"
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --body-file) cp "$2" "$WORK/body"; shift ;;
+        --body-file) if [[ "$2" == - ]]; then cat > "$WORK/body"; else cp "$2" "$WORK/body"; fi; shift ;;
         --add-reviewer) [[ -z "${REFUSE_REVIEWER:-}" ]] || exit 1 ;;
         --jq) filter="$2"; shift ;;
         issue | pr) what="$1 $2"; number="$3"; shift ;;
@@ -262,11 +262,13 @@ check_criterion "and an option that only belongs to pr create" \
 : > "$WORK/b b.png"
 check_criterion "pr comment adds a comment with the files attached" \
     'work pr comment "$url" --attach "$WORK/a.png" "$WORK/b b.png" &&
-     grep -qx "pr comment $url --body Attached: a.png, b b.png --attach $WORK/a.png --attach $WORK/b b.png" "$WORK/calls"'
+     grep -qx "pr comment $url --body-file FILE --attach $WORK/a.png --attach $WORK/b b.png" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "Attached: a.png, b b.png" ]'
 printf 'The menu at 360 px.\n' > "$WORK/note.md"
 check_criterion "with --body-file its text is the comment, above the files" \
     'work pr comment "$url" --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
-     grep -qx "pr comment $url --body The menu at 360 px. --attach $WORK/a.png" "$WORK/calls"'
+     grep -qx "pr comment $url --body-file FILE --attach $WORK/a.png" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "The menu at 360 px." ]'
 no_comment() { # <arguments of pr comment...>: exit 2, and nothing was asked
     local code=0
     work pr comment "$@" || code=$?
@@ -295,10 +297,12 @@ check_criterion "a pull request elsewhere is refused on GitHub" \
 # a comment on a story, such as the design that was chosen
 check_criterion "story comment writes the text on the story, from its number" \
     'work story comment 11 --body-file "$WORK/note.md" &&
-     grep -qx "issue comment https://github.com/club/app/issues/11 --body The menu at 360 px." "$WORK/calls"'
+     grep -qx "issue comment https://github.com/club/app/issues/11 --body-file FILE" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "The menu at 360 px." ]'
 check_criterion "and attaches the files" \
     'work story comment https://github.com/club/app/issues/11 --body-file "$WORK/note.md" --attach "$WORK/a.png" "$WORK/b b.png" &&
-     grep -qx "issue comment https://github.com/club/app/issues/11 --body The menu at 360 px. --attach $WORK/a.png --attach $WORK/b b.png" "$WORK/calls"'
+     grep -qx "issue comment https://github.com/club/app/issues/11 --body-file FILE --attach $WORK/a.png --attach $WORK/b b.png" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "The menu at 360 px." ]'
 no_story_comment() { # <arguments of story comment...>: exit 2, and nothing was written
     local code=0
     work story comment "$@" || code=$?
@@ -313,12 +317,22 @@ check_criterion "and a story of this repo's service, not a pull request" \
     'no_story_comment "$url" --body-file "$WORK/note.md" &&
      no_story_comment https://example.org/club/app/issues/11 --body-file "$WORK/note.md"'
 
+# more than Linux takes as one argument (128 KiB)
+{ head -c 200000 /dev/zero | tr '\0' x; echo; } > "$WORK/long.md"
+long_comment() { # <arguments of skali-work...>: the whole text arrives
+    rm -f "$WORK/body"
+    work "$@" --body-file "$WORK/long.md" --attach "$WORK/a.png" && cmp -s "$WORK/body" <(printf '%s' "$(cat "$WORK/long.md")")
+}
+check_criterion "pr comment and story comment post a text over 128 KiB on GitHub" \
+    'long_comment pr comment "$url" && long_comment story comment 11'
+
 # the same on Gitea, with a stand-in for gt
 cat > "$WORK/bin/gt" << 'FAKE'
 #!/bin/bash
 [[ "$1" != --version ]] || { echo "https://gitea.com/gitea/cli/releases/tag/v2.3.0"; exit; }
 echo "$*" >> "$WORK/calls"
 case "$*" in
+    *" --body-file -"*) cat > "$WORK/body" ;;
     "api repos/club/plan --jq .html_url") echo "http://gitea.localhost:3000/club/plan" ;;
     "api repos/club/app/pulls/30") cat "$WORK/pull.json" ;;
     "api -X PATCH repos/club/app/pulls/30 --input -") cat > "$WORK/sent" ;;
@@ -338,13 +352,18 @@ check_criterion "a draft stays a draft, which Gitea tells by its title" \
     'work pr edit "$gitea_url" --title "fix: b" --body-file "$WORK/new.md" && [ "$(jq -r .title "$WORK/sent")" = "WIP: fix: b" ]'
 check_criterion "pr comment attaches the files on Gitea too" \
     'work pr comment "$gitea_url" --attach "$WORK/a.png" --attach "$WORK/b b.png" &&
-     grep -qx "pr comment create $gitea_url --body Attached: a.png, b b.png --attachment $WORK/a.png --attachment $WORK/b b.png" "$WORK/calls"'
+     grep -qx "pr comment create $gitea_url --body-file - --attachment $WORK/a.png --attachment $WORK/b b.png" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "Attached: a.png, b b.png" ]'
 check_criterion "and with its text on Gitea" \
     'work pr comment "$gitea_url" --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
-     grep -qx "pr comment create $gitea_url --body The menu at 360 px. --attachment $WORK/a.png" "$WORK/calls"'
+     grep -qx "pr comment create $gitea_url --body-file - --attachment $WORK/a.png" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "The menu at 360 px." ]'
 check_criterion "story comment writes on the story in the plan on Gitea" \
     'work story comment 11 --body-file "$WORK/note.md" --attach "$WORK/a.png" &&
-     grep -qx "issue comment create http://gitea.localhost:3000/club/plan/issues/11 --body The menu at 360 px. --attachment $WORK/a.png" "$WORK/calls"'
+     grep -qx "issue comment create http://gitea.localhost:3000/club/plan/issues/11 --body-file - --attachment $WORK/a.png" "$WORK/calls" &&
+     [ "$(cat "$WORK/body")" = "The menu at 360 px." ]'
+check_criterion "both post a text over 128 KiB on Gitea" \
+    'long_comment pr comment "$gitea_url" && long_comment story comment 11'
 check_criterion "and not on one elsewhere" \
     'no_story_comment http://elsewhere.example/club/plan/issues/11 --body-file "$WORK/note.md"'
 check_criterion "and on Gitea, also with the same path" \
