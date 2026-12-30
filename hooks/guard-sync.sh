@@ -16,9 +16,13 @@ command="$(jq -r '.tool_input.command // empty' <<< "$payload" 2> /dev/null || t
 # shellcheck source=lib/command-code.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/command-code.sh"
 command="$(command_code "$command")"
-# at the start of a command: `just ... sync <project> <repo>` or its script
+# at the start of a command: `just ... sync <project> <repo>` or its script.
+# sync must be the recipe: the first word after just's own options and
+# overrides, so that `just run demo teams sync` (a tile's sync) is not refused.
 start='(^|[;&|({]|\$\(|`|!|\bif|\belif|\bwhile|\buntil|\bdo|\bthen|\belse|\beval)[[:space:]]*([A-Za-z_]+=[^[:space:]]*[[:space:]]+)*'
-if ! grep -qE "$start(([^[:space:]]*/)?just([[:space:]]+[^;&|]*)?[[:space:]]sync[[:space:]]+[^[:space:];&|]|((ba)?sh[[:space:]]+)?[^[:space:];&|]*scripts/sync\.sh)" <<< "$command"; then
+word='[^[:space:];&|]'
+options="([[:space:]]+(-(f|d)|--(justfile|working-directory|dotenv-filename|dotenv-path|shell|set))[[:space:]]+$word+|[[:space:]]+-$word*|[[:space:]]+[A-Za-z_]+=$word*)*"
+if ! grep -qE "$start(([^[:space:]]*/)?just$options[[:space:]]+sync[[:space:]]+$word|((ba)?sh[[:space:]]+)?$word*scripts/sync\.sh)" <<< "$command"; then
     exit 0
 fi
 
