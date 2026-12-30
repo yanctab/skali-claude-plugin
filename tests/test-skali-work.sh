@@ -350,6 +350,63 @@ check_criterion "and not on one elsewhere" \
 check_criterion "and on Gitea, also with the same path" \
     'another_host http://elsewhere.example/club/app/pulls/30 && grep -q "is not on this repo.s Gitea, http://gitea.localhost:3000" "$WORK/notes" &&
      another_host https://github.com/club/app/pull/30'
+# more than Linux takes as one argument (128 KiB). The stand-in answers each
+# list from a file named after its path, as gt does with --paginate --slurp.
+mkdir -p "$WORK/api"
+cat > "$WORK/bin/gt" << 'FAKE'
+#!/bin/bash
+[[ "$1" != --version ]] || { echo "https://gitea.com/gitea/cli/releases/tag/v2.3.0"; exit; }
+file() { echo "$WORK/api/${1//[\/?&=]/_}"; }
+case "$*" in
+    "api "*" --paginate --slurp") if [[ -f "$(file "$2")" ]]; then jq -s . "$(file "$2")"; else echo '[[]]'; fi ;;
+    "api "*" --jq "*) jq -r "$4" "$(file "$2")" ;;
+    "api -X PATCH "*) cat > "$WORK/sent" ;;
+    "api "*) cat "$(file "$2")" ;;
+esac
+FAKE
+chmod +x "$WORK/bin/gt"
+answer() { # <path> <jq program that prints what Gitea answers>
+    jq -n "$2" > "$WORK/api/${1//[\/?&=]/_}"
+}
+answer repos/club/plan '{html_url: "http://gitea.localhost:3000/club/plan"}'
+answer repos/club/plan/issues/57 '{number: 57, title: "Big", state: "open", html_url: "u57", labels: [], body: ("b" * 200000)}'
+answer repos/club/plan/issues/57/dependencies '[range(1; 16) | {number: ., title: "T\(.)", state: "open", body: ("x" * 10000)}]'
+answer repos/club/plan/issues/57/comments '[{user: {login: "owner"}, body: ("c" * 200000)}]'
+check_criterion "story view shows a story whose blockers, body and comments are each too long for an argument" \
+    'work story view 57 > "$WORK/out" && grep -q "^blocked by:.#1 T1 (open), .*#15 T15 (open)$" "$WORK/out" &&
+     [ "$(wc -c < "$WORK/out")" -gt 400000 ]'
+
+answer 'orgs/club/projects?state=open' '[{id: 1, title: "Stories"}]'
+answer orgs/club/projects/1/columns '[{id: 2, title: "Todo"}]'
+# a board with so many stories that the column of each is too long together
+answer orgs/club/projects/1/columns/2/issues \
+    '[range(1; 12001) | {number: ., repository: {full_name: "club/plan"}}]'
+answer 'repos/club/plan/issues?state=all&type=issues&limit=50' '[range(1; 4) | {number: ., state: "open",
+    title: ("t" * 70000), body: ("b" * 200000), html_url: "u\(.)", labels: [], milestone: {id: 3}}]'
+answer repos/club/plan/issues/2/dependencies '[{number: 1, state: "open", body: ("x" * 200000)}]'
+check_criterion "feature stories lists a feature whose stories, board and blockers are too long for an argument" \
+    '[ "$(work feature stories F3 | jq -c "map([.number, .status, .waits_for, (.title | length)])")" = \
+       "[[1,\"open\",[],70000],[2,\"open\",[1],70000],[3,\"open\",[],70000]]" ]'
+answer 'repos/club/plan/milestones?state=open' '[{id: 3, title: "Big feature", updated_at: "2026-01-01"}]'
+check_criterion "feature list counts them on such a board" \
+    'work feature list > "$WORK/out" && grep -q "| Big feature | 3 | 0 | 0 | 0 | 3 |$" "$WORK/out"'
+answer repos/club/app/pulls/30 '{title: "t", body: "b", html_url: "u30", state: "open", merged: false, draft: false,
+    user: {login: "bot"}, head: {sha: "abc"}, base: {repo: {full_name: "club/app"}}}'
+answer repos/club/app/branches/main '{commit: {id: "def"}}'
+answer repos/club/app/statuses/abc '[range(1; 201) | {id: ., context: "just lint and test", status: "success",
+    description: "passed with main def", creator: {login: "bot", description: ("x" * 1000)}}]'
+check_criterion "pr view reads a commit whose statuses are too long for an argument" \
+    '[ "$(work pr view "$gitea_url" | jq -r .checks)" = passed ]'
+{ echo "Context: $(head -c 200000 /dev/zero | tr '\0' x)"; echo "Question: a or b?"; } > "$WORK/question.md"
+answer repos/club/app/issues/30 '{body: "Text."}'
+check_criterion "question add takes a question that is too long for an argument" \
+    '[ "$(work question add "$gitea_url" --title which --body-file "$WORK/question.md")" = app#30-Q1 ] &&
+     [ "$(jq -r .body "$WORK/sent")" = "$(printf "Text.\n\n## Questions\n\n### Q1: which\n"; cat "$WORK/question.md")" ]'
+answer repos/club/app/issues/30 '{body: "## Questions\n\n### Q1: which\nContext: c\nQuestion: a or b?\n"}'
+check_criterion "and question answer such an answer" \
+    'work question answer "$gitea_url" Q1 --body-file "$WORK/question.md" &&
+     [ "$(jq -r .body "$WORK/sent" | grep -A 1 "^Answer: ")" = "Answer: $(cat "$WORK/question.md")" ]'
+
 service github
 git -C "$WORK/repo" remote set-url origin git@github.com:club/app.git
 rm "$WORK/bin/gt"
