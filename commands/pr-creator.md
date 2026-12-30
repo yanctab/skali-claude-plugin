@@ -55,7 +55,12 @@ Pass:
 - **pr** — the URL of the branch's pull request, only if it is open already:
   its title and description are then replaced
 - **attach** — only the files that the user named, such as screenshots
+- **questions** — only what the developer still has to decide about this
+  work, each with a summary, context, options, recommendation and question.
+  They are not part of the body: the agent adds them to its section
+  `## Questions`
 
 ## Step 4 — Report
 
-Print the PR URL returned by the agent.
+Print the PR URL returned by the agent, and the id of each question it
+added.

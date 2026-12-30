@@ -27,8 +27,8 @@ get_frontmatter() {
 
 # ── pr-creator: git, and skali-work to open the pull request ─────────────────
 
-check_criterion 'agents/pr-creator.md declares tools: Write, Bash(git *), Bash(mktemp *), skali-work pr create, edit and comment' \
-    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Write, Bash(git \*), Bash(mktemp \*), Bash(skali-work pr create \*), Bash(skali-work pr edit \*), Bash(skali-work pr comment \*)$'"
+check_criterion 'agents/pr-creator.md declares tools: Write, Bash(git *), Bash(mktemp *), skali-work pr create, edit and comment, and question add' \
+    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Write, Bash(git \*), Bash(mktemp \*), Bash(skali-work pr create \*), Bash(skali-work pr edit \*), Bash(skali-work pr comment \*), Bash(skali-work question add \*)$'"
 
 # ── test-runner: just test (plain or scoped), just selftest, just --dump ─────
 
@@ -47,8 +47,8 @@ check_criterion 'agents/ci-monitor.md declares tools: Bash(gh *)' \
 
 # ── issue-runner: reads and starts a story; just and pr delegated; Skill loads frontend-design
 
-check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(skali-work kind *), Bash(skali-work story view *), Bash(skali-work story start *), Agent, Skill' \
-    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(skali-work kind \*), Bash(skali-work story view \*), Bash(skali-work story start \*), Agent, Skill$'"
+check_criterion 'agents/issue-runner.md declares tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(skali-work kind *), Bash(skali-work story view *), Bash(skali-work story start *), Bash(skali-work question add *), Agent, Skill' \
+    "get_frontmatter agents/issue-runner.md | grep -q '^tools: Read, Write, Edit, Glob, Grep, Bash(git \*), Bash(skali-work kind \*), Bash(skali-work story view \*), Bash(skali-work story start \*), Bash(skali-work question add \*), Agent, Skill$'"
 
 # ── prd-researcher: only files a feature; exploration delegated ─────────
 

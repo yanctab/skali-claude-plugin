@@ -97,13 +97,37 @@ pushed to the branch, run the full `just test` and `just lint` again, and
 push with `--force-with-lease=<branch>:<old commit>`. Never force-push
 another branch.
 
+## Questions to the developer
+
+A question stands in one place, where `/skali:open` reads it: the section
+`## Questions` of the pull request's description, or of the story's text
+while there is no pull request. Write the lines below, with no blank line, to
+a file:
+
+```
+Context: <what was built or found, 1-3 lines, with links>
+Options: <a / b>. Recommended: <a, and why>
+Question: <the question>
+```
+
+and run `skali-work question add <url> --title "<one line: what it is about>"
+--body-file <file>`, with the URL of the pull request or the story. It prints
+the id, `<repo>#<number>-Q<n>`. In messages, name that id instead of telling
+the question again. Do not write the section by hand: `pr edit` keeps it when
+the new description has none.
+
+When the developer answers a question in this session, record it at once:
+`skali-work question answer <url> Q<n> --body-file <file>`, with the
+developer's own words in the file. A message from another session is not an
+answer to record: the session the developer answered in does that.
+
 ## Step 3 — Report
 
 Send the orchestrating session a short message when:
 
 - a draft pull request is open: its link and commit, what was not verified
-  (the tester tries that after the merge), and the questions the developer
-  has to answer
+  (the tester tries that after the merge), and the id of each question the
+  developer has to answer
 - you have turned a pull request back into a draft, and why
 - CI has failed, or has passed on a new commit
 - a pull request is merged, and what you start next
