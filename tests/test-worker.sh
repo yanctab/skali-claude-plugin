@@ -51,7 +51,7 @@ check_criterion "a worker may start before the orchestrating session" \
 check_criterion "the developer can follow it in its shell" \
     "says 'Say in a line or two when you start something'"
 check_criterion "the orchestrating session looks for the workers when it starts" \
-    "says 'write to each session in the list that has \"worker\" or \"tester\" in its name' $ORCHESTRATE"
+    "says 'write to each session in the list that has \"worker\", \"tester\" or \"designer\" in its name' $ORCHESTRATE"
 check_criterion "it tells how to start a worker" \
     "says 'claude --name Skali-worker-1 \"/skali:worker\"' $ORCHESTRATE"
 check_criterion "the README shows a shell for each session" \

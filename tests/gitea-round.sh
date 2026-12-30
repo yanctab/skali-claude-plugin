@@ -129,6 +129,9 @@ echo "The menu at 360 px." > "$XDG_CONFIG_HOME/note.md"
 work pr comment "$pr" --body-file "$XDG_CONFIG_HOME/note.md" --attach "$XDG_CONFIG_HOME/shot.png" > /dev/null
 expect "and its text, when it has one" '["The menu at 360 px.",["shot.png"]]' \
     "$(agent_api GET /repos/club/app/issues/1/comments | jq -c '.[-1] | [.body, ([.assets[].name] | sort)]')"
+work story comment "$one" --body-file "$XDG_CONFIG_HOME/note.md" --attach "$XDG_CONFIG_HOME/shot.png" > /dev/null
+expect "a story takes a comment with a file too" '["The menu at 360 px.",["shot.png"]]' \
+    "$(agent_api GET /repos/club/plan/issues/1/comments | jq -c '.[-1] | [.body, ([.assets[].name] | sort)]')"
 expect "not on a pull request elsewhere" "refused refused" \
     "$(result work pr edit http://elsewhere.example/club/app/pulls/1 --title "feat: x" --body-file "$text") $(result work pr comment http://elsewhere.example/club/app/pulls/1 --attach "$text")"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
