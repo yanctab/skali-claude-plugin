@@ -115,6 +115,22 @@ expect "its body arrives whole, with the line that names its story" \
 : > "$XDG_CONFIG_HOME/empty"
 expect "an empty body is refused" "the body file is empty" \
     "$(work pr create --title "feat: search" --body-file "$XDG_CONFIG_HOME/empty" --story "$one" 2>&1 | grep -o 'the body file is empty')"
+printf 'New, with `code`.\n' > "$XDG_CONFIG_HOME/new"
+expect "its title and body are replaced, and the line that names its story stays" \
+    "feat: search books|$(cat "$XDG_CONFIG_HOME/new")"$'\n\n\n'"For club/plan#1" \
+    "$(work pr edit "$pr" --title "feat: search books" --body-file "$XDG_CONFIG_HOME/new" > /dev/null
+        work pr view "$pr" | jq -r '"\(.title)|\(.body)"')"
+printf '\x89PNG\r\n\x1a\n' > "$XDG_CONFIG_HOME/shot.png"
+echo notes > "$XDG_CONFIG_HOME/notes.txt"
+work pr comment "$pr" --attach "$XDG_CONFIG_HOME/shot.png" "$XDG_CONFIG_HOME/notes.txt" > /dev/null
+expect "a comment has the files attached" '["Attached: shot.png, notes.txt",["notes.txt","shot.png"]]' \
+    "$(agent_api GET /repos/club/app/issues/1/comments | jq -c '.[-1] | [.body, ([.assets[].name] | sort)]')"
+echo "The menu at 360 px." > "$XDG_CONFIG_HOME/note.md"
+work pr comment "$pr" --body-file "$XDG_CONFIG_HOME/note.md" --attach "$XDG_CONFIG_HOME/shot.png" > /dev/null
+expect "and its text, when it has one" '["The menu at 360 px.",["shot.png"]]' \
+    "$(agent_api GET /repos/club/app/issues/1/comments | jq -c '.[-1] | [.body, ([.assets[].name] | sort)]')"
+expect "not on a pull request elsewhere" "refused refused" \
+    "$(result work pr edit http://elsewhere.example/club/app/pulls/1 --title "feat: x" --body-file "$text") $(result work pr comment http://elsewhere.example/club/app/pulls/1 --attach "$text")"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
 expect "the session record refuses an address on another host" refused \
     "$(result work session set worker http://elsewhere.example/club/plan/issues/1)"
@@ -151,6 +167,11 @@ git push --quiet -u origin feat/draft 2> /dev/null
 draft=$(work pr create --title "feat: draft" --body-file "$text" --draft)
 expect "a draft has no reviewer" "true 0" \
     "$(agent_api GET "/repos/club/app/pulls/${draft##*/}" | jq -r '"\(.draft) \(.requested_reviewers // [] | length)"')"
+
+work pr edit "$draft" --title "feat: drafted" --body-file "$text" > /dev/null
+expect "a draft that is edited stays a draft" "true WIP: feat: drafted" \
+    "$(agent_api GET "/repos/club/app/pulls/${draft##*/}" | jq -r '"\(.draft) \(.title)"')"
+work pr edit "$draft" --title "feat: draft" --body-file "$text" > /dev/null
 
 # --- a draft becomes ready ---
 view() { # <pull request> <jq filter>

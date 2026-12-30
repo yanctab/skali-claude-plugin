@@ -27,8 +27,8 @@ get_frontmatter() {
 
 # ── pr-creator: git, and skali-work to open the pull request ─────────────────
 
-check_criterion 'agents/pr-creator.md declares tools: Write, Bash(git *), Bash(mktemp *), Bash(skali-work pr create *)' \
-    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Write, Bash(git \*), Bash(mktemp \*), Bash(skali-work pr create \*)$'"
+check_criterion 'agents/pr-creator.md declares tools: Write, Bash(git *), Bash(mktemp *), skali-work pr create, edit and comment' \
+    "get_frontmatter agents/pr-creator.md | grep -q '^tools: Write, Bash(git \*), Bash(mktemp \*), Bash(skali-work pr create \*), Bash(skali-work pr edit \*), Bash(skali-work pr comment \*)$'"
 
 # ── test-runner: just test (plain or scoped), just selftest, just --dump ─────
 

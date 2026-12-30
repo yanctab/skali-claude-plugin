@@ -61,6 +61,14 @@ session does, when CI is green. Before you push anything more to one that
 is ready, turn it back with `skali-work pr draft <url>`, also for a rebase
 or a small fix.
 
+**Keep the description current.** When a push changes what the pull
+request does, or what was not verified, write the whole description to a
+file and run `skali-work pr edit <url> --title "<title>" --body-file <file>`.
+It keeps the line that links the story. When the story asks for screenshots
+or other files, add them with `skali-work pr comment <url> --attach
+<file>...`, and with `--body-file <f>` before `--attach` for a text above
+them; on GitHub these can only be images and videos.
+
 **On Gitea there is no CI, so you run the check.** `skali-work where` says
 where the repo is. When a draft is open, and after each push to it, run
 `skali-work pr check <url>` with `run_in_background`, in your own checkout.

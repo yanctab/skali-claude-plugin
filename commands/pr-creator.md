@@ -52,6 +52,9 @@ Pass:
 - **body** — the generated PR body
 - **story** — only if the user named the story it is for
 - **`--draft`** — only if the user typed it
+- **pr** — the URL of the branch's pull request, only if it is open already:
+  its title and description are then replaced
+- **attach** — only the files that the user named, such as screenshots
 
 ## Step 4 — Report
 
