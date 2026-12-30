@@ -25,7 +25,8 @@ while you are not looking. But read only what the question needs, and once:
 After a restart, read `skali-work session list` first: it is the record of
 what you gave each session, with the state of that work now. It is a file
 on this machine that you keep, see step 3, so check it against what the
-sessions and the board say.
+sessions and the board say. The file is `~/.local/share/skali/sessions.json`,
+or `$XDG_DATA_HOME/skali/sessions.json` when `XDG_DATA_HOME` is set.
 
 The whole list:
 

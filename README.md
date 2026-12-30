@@ -107,16 +107,23 @@ test before the merge. It never implements or merges.
 
 It keeps a record of what each session works on, so that a restart does not
 lose it: `skali-work session set` writes what one works on now and what comes
-next, and `skali-work session free` clears it. The record is a file on your
-machine, `~/.local/share/skali/sessions.json`, not in GitHub or Gitea: all
-agents use one account there, so it cannot tell the sessions apart.
+next, and `skali-work session free` clears it. `set` refuses an address that
+is not on the repo's Gitea or GitHub, and a story or pull request that does
+not exist. The record is a file on your machine,
+`~/.local/share/skali/sessions.json`, or
+`$XDG_DATA_HOME/skali/sessions.json` when `XDG_DATA_HOME` is set, not in
+GitHub or Gitea: all agents use one account there, so it cannot tell the
+sessions apart.
 
 **`/skali:list-sessions`** shows that record as one table: Session, Now,
-State and Next. The state is read when you ask: not started, in progress, PR
-in review, check passed (the check of the newest commit; on GitHub its CI), to
-test or done. A session that `claude agents` no longer lists is shown as
-gone, by its name, so give each session a name of its own. Run it in a repo of
-the project: work on the other service is shown as unknown.
+State and Next. The state is read when you ask, and is one of: not started,
+in progress, PR in review, check passed, to test, done, merged, closed, gone or
+unknown. Check passed is the check of the newest commit (on GitHub its CI).
+Merged is a merged pull request with no story to test, so on GitHub every
+merged one; closed is a pull request closed without a merge. A session that
+`claude agents` no longer lists is shown as gone, by its name, so give each
+session a name of its own. Run it in a repo of the project: work on the other
+service is shown as unknown. Why a state is unknown is said below the table.
 
 **`/skali:list-queue`** shows the check queue as one table: `skali-work
 queue list` gives the open pull requests of the organisation by repo, in the
