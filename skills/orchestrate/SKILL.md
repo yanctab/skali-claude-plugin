@@ -166,6 +166,20 @@ and its worker names it with the ids. Once `skali-work story view` shows each
 of its questions as `(answered)`, send the story back to its worker, with its
 number and the ids: the new run builds on the answers.
 
+When its worker is no longer listed by then (ListAgents does not name it, or
+`skali-work session list` shows it as `gone`), give the story to another free
+worker instead: ask it to run `skali:execute` on that story, with its number
+and the ids. When no worker is free, tell the developer how to start one, and
+give the story to that one.
+
+When the story has an open draft pull request, the new worker builds on that
+pull request and its branch, and opens no second one. Send it the link, and
+say that the story is taken already and that the branch is one to finish: the
+one on `origin` at the `commit` that `skali-work pr view <url>` shows. The
+branch is the new worker's now. When a worktree of the gone worker still holds
+it (`git worktree list`), ask the developer to remove that worktree first: it
+may hold work that was never pushed.
+
 **A session for testing.** Testers do not test before the merge. The
 tester's round comes once per PRD, when all its slices are merged and
 before the PRD is closed. Then have the test environment updated to the

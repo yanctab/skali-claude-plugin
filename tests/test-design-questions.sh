@@ -69,6 +69,30 @@ ORCHESTRATE="skills/orchestrate/SKILL.md"
 check_criterion "orchestrate sends an answered story back to its worker" \
     "says $ORCHESTRATE 'A story that stopped with questions before building' &&
      says $ORCHESTRATE 'send the story back to its worker'"
+check_criterion "orchestrate gives it to another free worker when its own is no longer listed" \
+    "says $ORCHESTRATE 'When its worker is no longer listed by then' &&
+     says $ORCHESTRATE 'ListAgents does not name it, or \`skali-work session list\` shows it as \`gone\`' &&
+     says $ORCHESTRATE 'give the story to another free worker instead' &&
+     says $ORCHESTRATE 'ask it to run \`skali:execute\` on that story'"
+check_criterion "the new worker builds on the story's open draft and its branch, and opens no second" \
+    "says $ORCHESTRATE 'When the story has an open draft pull request' &&
+     says $ORCHESTRATE 'builds on that pull request and its branch, and opens no second one' &&
+     says $ORCHESTRATE 'the branch is one to finish' &&
+     says $ORCHESTRATE 'the one on \`origin\` at the \`commit\` that \`skali-work pr view <url>\` shows' &&
+     says $ORCHESTRATE 'ask the developer to remove that worktree first'"
+check_criterion "the worker continues a handed-over branch as its own, and touches no other" \
+    "says $WORKER 'A branch that the orchestrating session hands over to you to finish, continue as your own' &&
+     says $WORKER 'Otherwise never touch the branches and worktrees of another session'"
+check_criterion "execute does the same, and passes the branch and its draft to issue-runner" \
+    "says $EXECUTE 'A branch that the orchestrating session hands over to you to finish, continue as your own' &&
+     says $EXECUTE 'Otherwise never touch the branches of another session' &&
+     says $EXECUTE 'pass the branch and the link of its draft on to \`issue-runner\`'"
+check_criterion "issue-runner builds on the answers for a handed-over branch too" \
+    "says $RUNNER 'A branch handed over from another session is not built yet: do this step for it too'"
+check_criterion "issue-runner carries on a handed-over branch, and opens no second pull request" \
+    "says $RUNNER 'do not take the story and make no new branch' &&
+     says $RUNNER 'git pull --ff-only origin <branch>' &&
+     says $RUNNER 'give the pr-creator agent the link of its draft as **pr**'"
 
 SLICER="agents/issue-slicer.md"
 check_criterion "the slicer writes what it already sees into To decide first" \
@@ -81,6 +105,9 @@ check_criterion "the README describes the questions before building, and To deci
 check_criterion "the README says a PRD run goes on, and who sends the story back" \
     "says README.md 'a PRD run goes on with the other ready slices' &&
      says README.md 'sends the story back to its worker'"
+check_criterion "the README says who gets the story when its worker has gone" \
+    "says README.md 'When that worker is no longer listed, it gives the story to another free worker' &&
+     says README.md 'builds on the open draft pull request of the story and its branch when there is one, and opens no second one'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

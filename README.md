@@ -260,7 +260,10 @@ goes on with the other ready slices that do not depend on that story, also
 with `--no-wait`; it stops when none is left, and names the stopped stories
 with their ids. When the questions are answered, a new run builds on the
 answers: the session that orchestrates sends the story back to its worker for
-it. A small choice it builds on its best guess, and asks about in the pull
+it. When that worker is no longer listed, it gives the story to another free
+worker, which starts with `skali:execute` on it and builds on the open draft
+pull request of the story and its branch when there is one, and opens no second
+one. A small choice it builds on its best guess, and asks about in the pull
 request.
 
 **`/skali:try [numbers]`** puts pull requests into the test environment,
