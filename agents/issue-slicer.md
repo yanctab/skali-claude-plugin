@@ -91,13 +91,22 @@ Break the PRD into tracer-bullet slices. For each slice, capture:
 - **Files** — approximate file paths this slice is expected to touch,
   each with a one-line description of the likely change; mark new
   files with `(create)`. These are refined in the Enrich pass.
+- **Design** — `Design: needed`, or nothing. Mark `Design: needed` on each
+  story or bug slice that makes or changes a user interface: what a person
+  sees on a screen. A designer session settles how it looks before any worker
+  builds it. A slice that changes nothing a person sees gets no mark, and
+  neither does a test slice.
 
-Return the breakdown as a numbered list. Do not file any issues.
+Return the breakdown as a numbered list. Below the list, name the slices
+marked `Design: needed`, and say that the developer confirms or removes each
+mark before filing; say so too when no slice is marked. Do not file any
+issues.
 
 ### 4. Revise
 
 Apply the developer's revision notes to the breakdown (merge slices,
-split slices, adjust HITL/AFK, fix dependencies). Re-check that each
+split slices, adjust HITL/AFK, confirm or remove `Design: needed` marks,
+fix dependencies). Re-check that each
 slice still traces to user stories. Return the updated breakdown in
 the same shape as step 3.
 
@@ -125,7 +134,9 @@ slice's title and its Files list:
 >   context: <relevant existing signatures/definitions, one per line>
 >   change: <one sentence>
 
-Update each slice's Files field with the enriched per-file output.
+Update each slice's Files field with the enriched per-file output. Keep the
+`Design: needed` marks exactly as approved, also when the files suggest
+otherwise: the developer has not seen a new one.
 Return the enriched breakdown.
 
 ### 6. File the issues
@@ -185,7 +196,11 @@ Add `--repo <name>` for a slice that changes another repo of the project. A
 slice has one pull request, so it changes one repo: split one that needs two,
 and make the second wait for the first. Add `--type bug` or `--type test` for a
 slice of that kind; without it, it is a story. For a
-HITL slice, add the line `Type: HITL` to the body, under What to build. Using
+HITL slice, add the line `Type: HITL` to the body, under What to build. For a
+slice with a confirmed mark, add the line `Design: needed` to the body, under
+What to build, on a line of its own with an empty line above it: the
+orchestrate skill and issue-runner look for that line. Leave the line out of
+every other body. Using
 `mktemp` with the `slice-<N>` template fragment ensures concurrent
 `issue-slicer` invocations do not collide on a shared temp file. It makes a
 directory, so that the body file does not exist before: the Write tool refuses
