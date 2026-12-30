@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work queue list), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work queue list), Bash(skali-work question list), Bash(skali-work question view *), Bash(skali-work question add *), Bash(skali-work question answer *), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -43,6 +43,7 @@ The whole list:
 - `skali-work pr list` for open pull requests. A worker's is a draft while it waits
   for CI, a fix or an answer, and ready when the developer can merge it.
   Nobody tests it before the merge.
+- `skali-work question list` for the questions that wait on the developer.
 - ListAgents for the other sessions, and `git worktree list` for the
   branches they are on. A branch with a PRD's slug in its name shows
   what a session is working on.
@@ -143,8 +144,22 @@ For the status tables, load `skali:status`: the PRDs, the sessions and the
 check queue. Show them as they are, without adding details, and do not make
 tables of your own for the same things. Above them, say what changed. Below
 them, list the pull requests to merge, with links, never a draft among them,
-and the other things only the developer can do. When a session is free,
+the id of each open question with its summary, and the other things only the
+developer can do. When a session is free,
 suggest its next PRD and ask.
+
+**Questions to the developer** stand in one place, where `/skali:open` reads
+them: the section `## Questions` of a pull request's description, or of a
+story's text while there is no pull request. Add one of your own with
+`skali-work question add <url> --title "<one line: what it is about>"
+--body-file /dev/stdin <<'END'`, with the lines `Context:`, `Options: <a / b>.
+Recommended: <a, and why>` and `Question:` above the line `END`, and no blank
+line. You write no files. In messages to sessions and to the developer, name a
+question by its id, `<repo>#<number>-Q<n>`; `skali-work question view <id>`
+shows it. When the developer answers one in this session, whoever asked it,
+record it with `skali-work question answer <url> Q<n> --body-file /dev/stdin`
+in the same way, with the developer's own words, and tell the session that asked, by the id.
+Never record an answer that the developer did not give.
 
 **A session for testing.** Testers do not test before the merge. The
 tester's round comes once per PRD, when all its slices are merged and
@@ -176,7 +191,8 @@ nobody can merge. You alone mark one ready, with
 
 - CI is green on the newest commit, and there are no conflicts with `main`:
   in `skali-work pr view <url>`, `checks` is `passed` and `conflicts` is `no`
-- no question to the developer is open
+- no question to the developer is open: `skali-work question list` shows
+  none for the pull request or its story
 
 That is enough: nobody tests it before the merge. The command refuses when
 the first is not true. Never go around that.

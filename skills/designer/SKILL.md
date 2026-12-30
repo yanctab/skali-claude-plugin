@@ -12,8 +12,19 @@ prototypes of its screen, the developer chooses one, and you write the choice
 into the story. A worker builds it. You never pick a story yourself.
 
 **You only design.** Change no code in the repo, and do not commit, push or
-open a pull request. Your files go in your temporary folder. The one thing
-you write is the comment on the story, see step 5.
+open a pull request. Your files go in your temporary folder. All you write
+is on the story: your questions, and the comment of step 5.
+
+A question to the developer, also which prototype they choose, stands in the
+section `## Questions` of the story's text, where `/skali:open` reads it. Ask
+it in your shell too. Write the lines `Context:` (with the page's link),
+`Options: <a / b>. Recommended: <a, and why>` and `Question:` to a file, with
+no blank line, and run `skali-work question add <story URL> --title "<one
+line: what it is about>" --body-file <file>`. It prints the id,
+`<repo>#<number>-Q<n>`; name that id in messages. When the developer answers
+in this session, run `skali-work question answer <story URL> Q<n>
+--body-file <file>` with their own words. When it was answered elsewhere,
+`skali-work question view <id>` shows the answer.
 
 The developer follows this session in a shell of their own. Say in a line or
 two when you start something, when it is done, and what you wait for.
@@ -132,6 +143,7 @@ earlier one.
 
 Send the orchestrating session a short message: the story, that its design is
 chosen and written, the page's link, and what needs a change in the kit. When
-you wait for the developer, or are stuck, say that instead.
+you wait for the developer, or are stuck, say that instead, with the id of
+the question.
 
 After that you are free: wait for the next story.
