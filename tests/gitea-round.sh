@@ -116,6 +116,10 @@ expect "its body arrives whole, with the line that names its story" \
 expect "an empty body is refused" "the body file is empty" \
     "$(work pr create --title "feat: search" --body-file "$XDG_CONFIG_HOME/empty" --story "$one" 2>&1 | grep -o 'the body file is empty')"
 expect "the story has its pull request" "[\"review\",\"$pr\"]" "$(stories '.[0] | [.status, .pr]')"
+expect "the session record refuses an address on another host" refused \
+    "$(result work session set worker http://elsewhere.example/club/plan/issues/1)"
+expect "and a story and a pull request that do not exist" "refused refused" \
+    "$(result work session set worker 999) $(result work session set worker "$base/club/app/pulls/999")"
 work session set worker 1 --next "$two"
 expect "the session list links to the story, with its state and what comes next" \
     "| worker | [#1]($one) | PR in review | [#2]($two) |" "$(work session list | tail -n 1)"

@@ -74,11 +74,14 @@
 # its result on the commit; it runs in a clone of the pull request's repo.
 #
 # "session" keeps what each of the developer's sessions works on in
-# ~/.local/share/skali/sessions.json, not in the service: all agents use one
-# account there, so it cannot tell the sessions apart. "session list" reads
-# the state of the work from the service: not started, in progress, PR in
-# review, check passed, to test or done. A session that "claude agents" no
-# longer lists is gone.
+# ~/.local/share/skali/sessions.json ($XDG_DATA_HOME/skali/sessions.json when
+# that is set), not in the service: all agents use one account there, so it
+# cannot tell the sessions apart. "session set" refuses an address on another
+# host, and work that does not exist. "session list" reads the state of the
+# work from the service: not started, in progress, PR in review, check passed,
+# to test, done, merged or closed. A session that "claude agents" no longer
+# lists is gone, and work that cannot be read is unknown: why is said below
+# the table.
 #
 # "queue list" is the check queue: the open pull requests of every repo of the
 # organisation, by repo, in the order they get their check. The ready ones had
@@ -759,6 +762,34 @@ story_url() { # <ref>
     fi
 }
 
+# Refuses an address that is not on this repo's service: its state is read by
+# the path alone, so it would be that of other work there.
+check_host() { # <address>
+    local address name=GitHub base=https://github.com
+    if [[ "$service" == gitea ]]; then
+        name=Gitea
+        # Gitea says itself where it is: origin can use SSH
+        address="$(gt api "repos/$plan" --jq .html_url)" || exit
+        base="${address%"/$plan"}"
+    fi
+    # http or https is the same Gitea
+    [[ "$1" != http* || "${1#*://}" == "${base#*://}/"* ]] ||
+        fail "$1 is not on this repo's $name, $base. Nothing was recorded." 2
+}
+
+# Refuses work that is not there: its state would only ever be unknown.
+check_exists() { # <address of a story or a pull request>
+    if [[ "$service" == github ]]; then
+        local kind=issue
+        [[ "$1" != */pull/* ]] || kind=pr
+        gh "$kind" view "$1" --json state > /dev/null
+    elif [[ "$1" == */pulls/* ]]; then
+        gitea_pull "$1" > /dev/null
+    else
+        gt api "repos/$plan/issues/${1##*/}" > /dev/null
+    fi || fail "$1 does not exist, or cannot be read. Nothing was recorded." 2
+}
+
 # Runs <jq filter> on the record and writes the result back, one at a time.
 change_record() { # <jq arguments...>
     local new
@@ -785,17 +816,22 @@ session_set() { # <name> <story or PR> [--next <story>...]
         else
             [[ "$now" == */pulls/* && "$now" != https://github.com/* ]] || fail "not a pull request on Gitea: $now" 2
         fi
+        check_host "$now"
         now="${now%/}"
     else
+        check_host "$now"
         now="$(story_url "$now")"
     fi
+    check_exists "$now"
     while [[ $# -gt 0 ]]; do
         if [[ "$1" == --next ]]; then
             [[ $# -ge 2 && "$2" != --next ]] || fail "--next needs a story" 2
             more=true
         else
             $more || fail "unknown argument: $1" 2
+            check_host "$1"
             url="$(story_url "$1")"
+            check_exists "$url"
             next+=("$url")
         fi
         shift
@@ -891,7 +927,7 @@ state_of() { # <address>
 }
 
 session_list() {
-    local record="[]" running="" entry name now state code
+    local record="[]" running="" entry name now state code said reasons=""
     if [[ -s "$sessions_file" ]]; then
         record="$(jq -c 'to_entries | sort_by(.key)' "$sessions_file")" ||
             fail "the record of the sessions cannot be read: $sessions_file"
@@ -904,6 +940,7 @@ session_list() {
         running=""
         echo "skali-work: cannot tell which sessions run, so none is shown as gone" >&2
     }
+    said="$(mktemp)"
     printf '| Session | Now | State | Next |\n|---|---|---|---|\n'
     while read -r entry; do
         name="$(jq -r .key <<< "$entry")"
@@ -913,10 +950,13 @@ session_list() {
         else
             # not after "||", which would let the function go on after a failure
             set +e
-            state="$(set -e; state_of "$now")"
+            state="$(shopt -s inherit_errexit; set -e; state_of "$now" 2> "$said")"
             code=$?
             set -e
             [[ $code -eq 0 ]] || state=unknown
+            # kept for below: written now, it would land inside the table
+            [[ ! -s "$said" ]] || reasons+="- $name: $(paste -sd ' ' "$said")"$'\n'
+            : > "$said"
         fi
         jq -r --arg state "$state" '
             def link: . as $url
@@ -925,6 +965,8 @@ session_list() {
             "| \(.key | gsub("\\|"; "\\|")) | \(.value.now | link) | \($state) | \(.value.next | map(link) | join(", ")) |"' \
             <<< "$entry"
     done < <(jq -c '.[]' <<< "$record")
+    rm -f "$said"
+    [[ -z "$reasons" ]] || printf '\n%s' "$reasons"
 }
 
 # --- the check queue ---------------------------------------------------------

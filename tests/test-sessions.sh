@@ -61,6 +61,12 @@ recorded() { jq -c "$1" "$record"; }
 plan=http://gitea.test/club/plan
 pull=http://gitea.test/club/app/pulls
 
+# the work that the sessions are given below
+gitea="$WORK/gitea"
+mkdir -p "$gitea"
+for n in 12 13 14 15 20 146; do echo '{"state": "open"}' > "$gitea/issue-$n.json"; done
+echo '{"state": "open"}' > "$gitea/pull-7.json"
+
 # --- set and free ---
 check_criterion "set records the story a session works on, in ~/.local/share/skali/" \
     'work session set worker-1 146 && [ "$(recorded ".\"worker-1\"")" = "{\"now\":\"$plan/issues/146\",\"next\":[]}" ]'
@@ -87,6 +93,23 @@ check_criterion "what is no story or pull request is refused" \
     'refused worker-1 F3 && refused worker-1 146 --next soon && refused worker-1 146 --next "$pull/7"'
 check_criterion "also a story of another project, or a pull request on GitHub" \
     'refused worker-1 http://gitea.test/other/plan/issues/1 && refused worker-1 https://github.com/club/app/pull/3'
+# refused with a message that has <words>: <words> <arguments of session set...>
+refused_saying() {
+    local words="$1"
+    shift
+    refused "$@" && grep -qF -- "$words" "$WORK/notes"
+}
+elsewhere=http://elsewhere.example/club
+check_criterion "an address on another host is refused, and the message says which Gitea" \
+    'refused_saying "not on this repo'\''s Gitea, http://gitea.test" worker-1 "$elsewhere/plan/issues/1" &&
+     refused_saying "not on this repo'\''s Gitea" worker-1 "$elsewhere/app/pulls/7" &&
+     refused_saying "not on this repo'\''s Gitea" worker-1 146 --next "$elsewhere/plan/issues/1"'
+check_criterion "also a host that only begins like it" \
+    'refused worker-1 http://gitea.test.example/club/plan/issues/1 && refused worker-1 http://gitea.test.example/club/app/pulls/7'
+check_criterion "a story or pull request that does not exist is refused, and that is said" \
+    'refused_saying "$plan/issues/999 does not exist" worker-1 999 &&
+     refused_saying "$plan/issues/999 does not exist" worker-1 146 --next 999 &&
+     refused_saying "$pull/999 does not exist" worker-1 "$pull/999"'
 check_criterion "set needs a name and what the session works on" 'refused worker-1 && refused worker-1 146 --next'
 echo "not json" > "$record"
 check_criterion "a damaged record is reported, and not written over" \
@@ -96,8 +119,6 @@ rm "$record"
 # --- list ---
 check_criterion "without a record, list says so" '[ "$(work session list)" = "No session has work recorded." ]'
 
-gitea="$WORK/gitea"
-mkdir -p "$gitea"
 # issue <number> <state>
 issue() { echo "{\"number\": $1, \"state\": \"$2\"}" > "$gitea/issue-$1.json"; }
 # column <id> <story>...: the stories in a column of the board
@@ -172,8 +193,14 @@ check_criterion "when the running sessions cannot be read, none is called gone, 
 running a b c d
 rm "$gitea/pull-20.json"
 table="$(work session list)"
-check_criterion "what cannot be read is unknown, with the reason, and the rest is shown" \
-    '[ "$(state a)" = "unknown" ] && grep -q "404" "$WORK/notes" && [ "$(state b)" = "check passed" ]'
+check_criterion "what cannot be read is unknown, and the rest is shown" \
+    '[ "$(state a)" = "unknown" ] && [ "$(state b)" = "check passed" ]'
+# what comes before the first empty line, and after it
+above() { sed '/^$/,$d' <<< "$table"; }
+below() { sed '1,/^$/d' <<< "$table"; }
+check_criterion "the reason is after the table, with the name of the session, and not inside it" \
+    '[ "$(above | grep -c "^|")" -eq 6 ] && [ "$(above | wc -l)" -eq 6 ] &&
+     [ "$(below)" = "- a: gt: 404 repos/club/app/pulls/20" ] && ! grep -q 404 "$WORK/notes"'
 echo '{"x|y": {"now": "http://gitea.test/club/plan/issues/1", "next": []}}' > "$record"
 running "x|y"
 check_criterion "a pipe in a name does not break the table" 'work session list | grep -qF "| x\\|y |"'
@@ -191,7 +218,7 @@ while [[ $# -gt 0 ]]; do
 done
 case "$what" in
     "pr list") cat "$WORK/prs.json" ;;
-    "issue view" | "pr view") jq -r "$filter" "$WORK/view-${number##*/}.json" ;;
+    "issue view" | "pr view") jq -r "${filter:-.}" "$WORK/view-${number##*/}.json" ;;
 esac
 FAKE
 chmod +x "$WORK/bin/gh"
@@ -211,6 +238,14 @@ table="$(work session list)"
 check_criterion "on GitHub the states come from its issues and pull requests" \
     '[ "$(state h11)" = "in progress" ] && [ "$(state h12)" = "check passed" ] && [ "$(state h13)" = "done" ] && [ "$(state h30)" = "check passed" ]'
 
+before="$(cat "$record")"
+check_criterion "on GitHub an address on another host is refused" \
+    'refused_saying "not on this repo'\''s GitHub" h11 http://elsewhere.example/club/app/issues/11 &&
+     refused_saying "not a pull request on GitHub" h11 http://elsewhere.example/club/app/pull/30'
+
+check_criterion "on GitHub too, a story or pull request that does not exist is refused" \
+    'refused_saying "$hub/issues/999 does not exist" h11 999 && refused_saying "$hub/pull/999 does not exist" h11 "$hub/pull/999"'
+
 # --- the command ---
 # the text of a file on one line, so that a phrase may wrap
 says() { tr -s '\n ' ' ' < "$1" | grep -qF -- "$2"; }
@@ -225,6 +260,7 @@ for f in $skill $command; do
     check_criterion "$f runs on haiku with low effort, and may run only the list" \
         "grep -qx 'model: haiku' $f && grep -qx 'effort: low' $f && grep -qx 'allowed-tools: Bash(skali-work session list)' $f"
 done
+check_criterion "and the reasons below it" "says $skill 'the lines below the table'"
 check_criterion "Claude may invoke the command itself" "[ -f $command ] && ! grep -q 'disable-model-invocation' $command"
 
 # --- orchestrate ---
@@ -243,6 +279,15 @@ check_criterion "and reads it after a restart" "says $orchestrate 'After a resta
 check_criterion "the README lists the command" "grep -qF '| \`/skali:list-sessions\` |' README.md"
 check_criterion "and describes the record" \
     "says README.md '\`skali-work session set\`' && says README.md '\`skali-work session free\`' && says README.md '~/.local/share/skali/sessions.json'"
+
+states='not started, in progress, PR in review, check passed, to test, done, merged, closed, gone or unknown'
+for f in README.md $skill; do
+    check_criterion "$f names every state" "says $f '$states'"
+done
+for f in README.md $skill $orchestrate; do
+    check_criterion "$f says where the record is with XDG_DATA_HOME" \
+        "says $f '\`\$XDG_DATA_HOME/skali/sessions.json\`' && says $f '~/.local/share/skali/sessions.json'"
+done
 
 echo ""
 if [ $ERRORS -eq 0 ]; then
