@@ -161,6 +161,11 @@ record it with `skali-work question answer <url> Q<n> --body-file /dev/stdin`
 in the same way, with the developer's own words, and tell the session that asked, by the id.
 Never record an answer that the developer did not give.
 
+**A story that stopped with questions before building** has nothing built,
+and its worker names it with the ids. Once `skali-work story view` shows each
+of its questions as `(answered)`, send the story back to its worker, with its
+number and the ids: the new run builds on the answers.
+
 **A session for testing.** Testers do not test before the merge. The
 tester's round comes once per PRD, when all its slices are merged and
 before the PRD is closed. Then have the test environment updated to the

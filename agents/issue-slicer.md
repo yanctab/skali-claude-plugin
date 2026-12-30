@@ -97,6 +97,11 @@ Break the PRD into tracer-bullet slices. For each slice, capture:
   builds it. A slice that changes nothing a person sees gets no mark, and
   neither does a test slice.
 
+- **To decide first** — the choices you already see that the acceptance
+  criteria will leave open and that would change what gets built, one line
+  each with the options; or nothing. Do not answer them and do not go looking
+  for more: issue-runner asks the developer before it builds.
+
 Return the breakdown as a numbered list. Below the list, name the slices
 marked `Design: needed`, and say that the developer confirms or removes each
 mark before filing; say so too when no slice is marked. Do not file any
@@ -197,6 +202,9 @@ slice has one pull request, so it changes one repo: split one that needs two,
 and make the second wait for the first. Add `--type bug` or `--type test` for a
 slice of that kind; without it, it is a story. For a
 HITL slice, add the line `Type: HITL` to the body, under What to build. For a
+slice with something under To decide first, add a section `## To decide first`,
+under What to build, with one bullet for each choice. Leave the section out of
+every other body. For a
 slice with a confirmed mark, add the line `Design: needed` to the body, under
 What to build, on a line of its own with an empty line above it: the
 orchestrate skill and issue-runner look for that line. Leave the line out of

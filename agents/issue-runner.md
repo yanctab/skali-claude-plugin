@@ -143,6 +143,44 @@ In a variant repo, never edit anything under `skali/` (the skali
 submodule). If the issue seems to need a change there, stop and
 report it — that is a change in the skali repo, not in the variant.
 
+### Step 2a — Ask the design questions
+
+Skip this when the caller gave you a branch to finish: it is built already.
+
+First look at the questions the story has already, since this may be a new run
+after a stop. A question under `## Questions` whose heading says `(answered)`
+is settled: do not ask it again, and build what its `Answer:` line says. While
+one has no `(answered)`, build nothing: report its id and add no second copy.
+Its id is `<repo>#<number>-Q<n>`, from the story's address and the `Q<n>` of
+its heading.
+
+Before any test, read the story and list the choices its acceptance criteria
+leave open: what the system does in a case they do not name, what something is
+called, where it stands or what it looks like, what is stored, and how it
+fits what is there. Read the code under `## Files` as far as you need to see
+them. A `## To decide first` section names choices that were seen when the
+story was sliced: put them on your list. A choice that the story, its
+`## Chosen design` comment or an answer settles is not open.
+
+A choice **would change what gets built** when its options give a different
+behaviour, interface, data or scope, so that a wrong guess means building it
+again. When at least one of your choices is such a one, ask them all at once,
+so that the developer answers once. For each, write the lines `Context:`,
+`Options: ... Recommended: ...` and `Question:` to a file, with no blank line,
+and run:
+
+```
+skali-work question add <story URL> --title "<summary>" --body-file <file>
+```
+
+Then build nothing: do not take the story, make no branch and write no test or
+code. Stop and report the id of each question, such as `plan#12-Q1`, with its
+summary.
+
+Every other choice is small: cheap to change afterwards. Build a small choice
+on your best guess, and ask about it in the `## Questions` section of the pull
+request, through the pr-creator agent in Step 8.
+
 ### Step 3 — Branch
 
 Take the story first, so that no other session does the same work. Skip
@@ -355,10 +393,7 @@ request: never in the summary, and never only in your report. Give what the
 developer still has to decide to the pr-creator agent as **questions**, each
 with a one-line summary, the context, the options, your recommendation and
 the question. When you have to stop before there is a pull request, add it to
-the story yourself: write the lines `Context:`, `Options: ... Recommended:
-...` and `Question:` to a file, with no blank line, and run `skali-work
-question add <story URL> --title "<summary>" --body-file <file>`. It prints
-the id, such as `plan#12-Q1`; name that id in your report.
+the story yourself, as in Step 2a; name the id it prints in your report.
 
 The PR body must include:
 

@@ -235,7 +235,9 @@ path through every layer. It proposes the line `Design: needed` for each
 slice that makes or changes a user interface. You iterate on the breakdown,
 and you confirm or remove each mark. On approval each slice is filed as its
 own issue in dependency order, with the line in the confirmed ones only, so
-that a designer takes those before any worker.
+that a designer takes those before any worker. A slice where it already sees
+a choice that would change what gets built gets a section `## To decide first`,
+which issue-runner asks about before it builds.
 
 **`/skali:execute <issue>`** implements one issue with test-driven
 development through the issue-runner subagent: one failing test per
@@ -248,6 +250,18 @@ blocker alone. `--no-wait` skips the wait. `--draft` opens the pull
 requests as drafts, as a worker does; without it they are ready at once.
 Claude may start it itself, but only for an issue or PRD that you or the
 orchestrating session gave it.
+
+**It asks the design questions before it builds.** Before any test,
+issue-runner lists the choices that the story's criteria leave open. When one
+would change what gets built, it adds the questions to the story, builds
+nothing and stops, and reports their ids. `execute` and a worker pass them on
+to the orchestrating session and wait. Instead of waiting at once, a PRD run
+goes on with the other ready slices that do not depend on that story, also
+with `--no-wait`; it stops when none is left, and names the stopped stories
+with their ids. When the questions are answered, a new run builds on the
+answers: the session that orchestrates sends the story back to its worker for
+it. A small choice it builds on its best guess, and asks about in the pull
+request.
 
 **`/skali:try [numbers]`** puts pull requests into the test environment,
 to use them before they are merged. It runs `just try <numbers>`, which
@@ -422,8 +436,8 @@ the name, or on a pull request that the maintainer's own account opened
 
 Subagents keep verbose output out of the main session:
 
-- **issue-runner** — implements one issue with red-green-refactor cycles
-  and opens the pull request.
+- **issue-runner** — asks the design questions first, then implements one
+  issue with red-green-refactor cycles and opens the pull request.
 - **loop-orchestrator** — runs all slices of a PRD in dependency order.
 - **prd-researcher** — researches the codebase and drafts the PRD.
 - **tile-researcher** — the same for a tile: reads the module contract
