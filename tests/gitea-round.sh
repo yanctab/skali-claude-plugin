@@ -141,7 +141,7 @@ expect "and a story and a pull request that do not exist" "refused refused" \
     "$(result work session set worker 999) $(result work session set worker "$base/club/app/pulls/999")"
 work session set worker 1 --next "$two"
 expect "the session list links to the story, with its state and what comes next" \
-    "| worker | [#1]($one) | PR in review | [#2]($two) |" "$(work session list | tail -n 1)"
+    "| worker | [#1]($one) | PR open | [#2]($two) |" "$(work session list | tail -n 1)"
 work story move 1 todo
 expect "the list counts a story in review as being worked on" "| 3 | 0 | 0 | 1 | 2 |" \
     "$(work feature list | grep -o '| 3 | .*')"
