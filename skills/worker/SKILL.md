@@ -107,6 +107,16 @@ pushed to the branch, run the full `just test` and `just lint` again, and
 push with `--force-with-lease=<branch>:<old commit>`. Never force-push
 another branch.
 
+## Changing a story's text
+
+To change the text of a story, such as to add a criterion or to fix an
+`Answer:` line, use `skali-work story edit <ref>`: never with `gt`, and not with
+a comment that leaves the text as it was. For a small change, give `--old
+<text> --new <text>`. For more, save the text with `skali-work story text <ref>`
+to a file, change a copy, and give `--body-file <copy> --base-file <saved>`.
+When it is refused because the text changed, read it again and make your change
+on the new text.
+
 ## Questions to the developer
 
 A question stands in one place, where `/skali:open` reads it: the section
