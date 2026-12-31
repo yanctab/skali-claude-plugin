@@ -372,9 +372,9 @@ change of the section `## Parent`, which is the story's feature: that is for
 
 `skali-work story feature <ref> <feature>` moves a story that is there to
 another feature, given as for `story create --feature`: on Gitea `F3` or the
-URL, on GitHub the number or the URL of the PRD. It refuses a feature that is
-not there, and changes nothing else about the story. On GitHub it replaces the
-number in the story's section `## Parent`, or adds the section.
+URL, on GitHub the number or the URL of the PRD. It refuses a feature or a
+story that is not there, and changes nothing else about the story. On GitHub it
+replaces the number in the story's section `## Parent`, or adds the section.
 
 A second label says what it is: `type/story` for something new or changed,
 `type/bug` for a fault, or `type/test` for a manual test of finished work.
