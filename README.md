@@ -180,10 +180,13 @@ request or story are still open. It messages no other session. When no
 are told. So that it is reached, start that session with `claude --name
 orchestrator`.
 
-**`/skali:list-queue`** shows the check queue as one table: `skali-work
-queue list` gives the open pull requests of the organisation by repo, in the
-order they get their check, the ready ones first, then the drafts, oldest
-first, each with the state of its check (on GitHub its CI).
+**`/skali:list-queue`** shows the open pull requests as one table: `skali-work
+queue list` gives those of the organisation, grouped by repo, each with draft
+or ready, its check ("passed", "failed", "running" or "none", on GitHub its
+CI) and its conflicts ("yes", "no" or "unknown"). Each repo also has a row
+"main" with the state of the check on main's newest commit. On Gitea,
+conflicts are known only for the repo of the clone you run it in. A repo does
+not wait on another one.
 
 **`/skali:status`** shows the whole picture as three tables, without other
 details. It has nothing of its own: it calls `list-prds`, `list-sessions` and
@@ -779,10 +782,10 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |
-| `/skali:list-queue` | Show the open pull requests in the order they get their check, with its state, as one table |
+| `/skali:list-queue` | Show the open pull requests by repo, with their check and conflicts and main's check, as one table |
 | `/skali:open [id]` | List the questions that wait on you, with what each is about, or show one in full |
 | `/skali:answer <id> <answer>` | Record your answer to an open question and tell the orchestrating session |
-| `/skali:status` | Show the PRDs, your sessions and the check queue, as tables |
+| `/skali:status` | Show the PRDs, your sessions and the open pull requests by repo, as tables |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
 | `/skali:try [numbers]` | Put pull requests into the test environment with `just try`, or go back to plain `main` |

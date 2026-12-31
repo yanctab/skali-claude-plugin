@@ -49,7 +49,7 @@
 #   skali-work session free <name>             clears it
 #   skali-work check main                      lint and test main's newest commit
 #   skali-work session list                    each session, its PRD and its state, as a table
-#   skali-work queue list                      the open pull requests and their checks, as a table
+#   skali-work queue list                      the open pull requests by repo, as a table
 #   skali-work question list                   the open questions to the developer
 #   skali-work question view <repo>#<number>-Q<n>   one of them in full
 #   skali-work question add <url> --title <summary> --body-file <f>
@@ -130,10 +130,11 @@
 # request is for, on Gitea by its "For <plan>#<number>" line: the feature
 # there, the issue under "## Parent" on GitHub.
 #
-# "queue list" is the check queue: the open pull requests of every repo of the
-# organisation, by repo, in the order they get their check. The ready ones had
-# theirs and are merged first; then come the drafts, oldest first. The checks
-# are those of "pr view".
+# "queue list" shows the open pull requests of every repo of the organisation,
+# grouped by repo, with their checks and conflicts as "pr view" gives them.
+# Each repo starts with a row "main": the check on the newest commit of its
+# main, passed, failed, running or none. A repo does not wait on another.
+# Within a repo the ready ones stand first, then the drafts, by number.
 #
 # A question to the developer stands in one place: the section "## Questions" of
 # a pull request's body, or of a story's text when there is no pull request:
@@ -728,6 +729,11 @@ gitea_pr_edit() { # <url>
 # ends with the commit of main that it was tested with.
 check_name="just lint and test"
 
+# jq: of a commit's statuses, the newest of the check, and what it says
+jq_check='def latest_check($name): map(select(.context == $name)) | max_by(.id);
+    def verdict: if . == null then "none" elif .status == "pending" then "running"
+        elif .status != "success" then "failed" else "passed" end;'
+
 # Prints whether a pull request's commit conflicts with the main of today:
 # "no", "yes", or "unknown" when git cannot tell, also outside a clone of its
 # repo. It fetches into refs of its own, which no other fetch writes, and
@@ -755,10 +761,9 @@ gitea_pr_view() { # <url> [checks]: "checks" leaves conflicts unknown and fetche
     conflicts=unknown
     [[ "${2:-}" == checks ]] || conflicts="$(conflict_probe "$repo_of" "${1##*/}" "$(jq -r .head.sha <<< "$pull")")"
     # the statuses as a file: each comes with its creator, and there can be many
-    jq --slurpfile statuses <(echo "$statuses") --arg name "$check_name" --arg conflicts "$conflicts" '
-        ($statuses[0] | map(select(.context == $name)) | max_by(.id)) as $check
-        | (if $check == null then "none" elif $check.status == "pending" then "running"
-            elif $check.status != "success" then "failed" else "passed" end) as $checks
+    jq --slurpfile statuses <(echo "$statuses") --arg name "$check_name" --arg conflicts "$conflicts" "$jq_check"'
+        ($statuses[0] | latest_check($name)) as $check
+        | ($check | verdict) as $checks
         | {url: .html_url, title, author: .user.login,
            state: (if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end),
            draft, commit: .head.sha, checks: $checks,
@@ -1595,7 +1600,23 @@ session_list() {
     [[ -z "$reasons" ]] || printf '\n%s' "$reasons"
 }
 
-# --- the check queue ---------------------------------------------------------
+# --- queue list --------------------------------------------------------------
+
+# Each prints the verdict of the check on the newest commit of a repo's main.
+gitea_main_check() { # <name of the repo>
+    local at="repos/${repo%%/*}/$1" commit
+    commit="$(gt api "$at/branches/main" | jq -r .commit.id)"
+    pages "$at/statuses/$commit" | jq -r --arg name "$check_name" "$jq_check latest_check(\$name) | verdict"
+}
+github_main_check() { # <name of the repo>
+    # shellcheck disable=SC2016 # the variables are GraphQL's
+    gh api graphql -f owner="${repo%%/*}" -f name="$1" -f query='query($owner: String!, $name: String!) {
+        repository(owner: $owner, name: $name) { ref(qualifiedName: "refs/heads/main") {
+            target { ... on Commit { statusCheckRollup { state } } } } } }' --jq '
+        .data.repository.ref.target.statusCheckRollup.state
+        | if . == null then "none" elif . == "SUCCESS" then "passed"
+            elif IN("PENDING", "EXPECTED") then "running" else "failed" end'
+}
 
 # Prints [{url, number, draft, repo}] for the open pull requests of the organisation.
 gitea_open_pulls() {
@@ -1609,24 +1630,34 @@ github_open_pulls() {
 }
 
 queue_list() {
-    local pulls entry view check code
+    local pulls entry view verdict code name shown=""
     pulls="$("${service}_open_pulls")"
     pulls="$(jq -c 'sort_by(.repo, .draft, .number)[]' <<< "$pulls")"
     if [[ -z "$pulls" ]]; then
         echo "No open pull requests."
         return
     fi
-    printf '| Repo | Pull request | State | Check |\n|---|---|---|---|\n'
+    printf '| Repo | Pull request | State | Check | Conflicts |\n|---|---|---|---|---|\n'
     while read -r entry; do
+        name="$(jq -r .repo <<< "$entry")"
+        if [[ "$name" != "$shown" ]]; then
+            shown="$name"
+            set +e
+            verdict="$(set -e; "${service}_main_check" "$name")"
+            code=$?
+            set -e
+            [[ $code -eq 0 ]] || verdict=unknown
+            echo "| $name | main |  | $verdict |  |"
+        fi
         # not after "||", which would let the function go on after a failure
         set +e
         view="$(set -e; "${service}_pr_view" "$(jq -r .url <<< "$entry")")"
         code=$?
         set -e
-        check=unknown
-        [[ $code -ne 0 ]] || check="$(jq -r .checks <<< "$view")"
-        jq -r --arg check "$check" \
-            '"| \(.repo) | [#\(.number)](\(.url)) | \(if .draft then "draft" else "ready" end) | \($check) |"' <<< "$entry"
+        verdict="unknown | unknown"
+        [[ $code -ne 0 ]] || verdict="$(jq -r '"\(.checks) | \(.conflicts)"' <<< "$view")"
+        jq -r --arg verdict "$verdict" \
+            '"| \(.repo) | [#\(.number)](\(.url)) | \(if .draft then "draft" else "ready" end) | \($verdict) |"' <<< "$entry"
     done <<< "$pulls"
 }
 

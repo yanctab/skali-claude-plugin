@@ -1,5 +1,5 @@
 ---
-description: Show the check queue as one table, the open pull requests by repo in the order they get their check, with the state of that check. Use when the user asks which pull requests wait for their check, or for the queue.
+description: Show the open pull requests as one table, grouped by repo, with their check and conflicts and the check of each repo's main. Use when the user asks which pull requests are open or wait for their check, or for the queue.
 model: haiku
 effort: low
 allowed-tools: Bash(skali-work queue list)
