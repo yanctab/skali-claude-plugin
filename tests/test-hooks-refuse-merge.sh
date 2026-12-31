@@ -42,7 +42,10 @@ check_criterion 'git merge main exits 2' \
 check_criterion 'git merge main stderr mentions squash' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge main\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q 'squash'"
 
-# Criterion 3: git merge --squash is still refused (no allowlist)
+check_criterion 'git merge main stderr names the fast-forward-only merge' \
+    "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge main\"}}' | bash '$HOOK_ABS' 2>&1 >/dev/null | grep -q -- 'git merge --ff-only origin/main'"
+
+# Criterion 3: git merge --squash is still refused
 check_criterion 'git merge --squash feature exits 2' \
     "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git merge --squash feature\"}}' | bash '$HOOK_ABS' 2>/dev/null; [ \$? -eq 2 ]"
 
@@ -117,6 +120,36 @@ for command in $'cat > t.sh <<\'E\'\ngit merge main\nE' $'python3 - <<E\nx = 1; 
     $'git commit -m "fix: x\n\ngit merge main"' 'git log --grep "git merge"' 'cat docs/git merge.md' \
     'ls # git merge main' 'MSG="do not git merge" env' 'bash -c "echo git merge"' \
     'bash tests/git-merge.sh'; do
+    expect 0 "$command"
+done
+
+# A merge that only fast-forwards makes no merge commit
+for command in 'git merge --ff-only origin/main' 'git merge -q --ff-only origin/main' \
+    'git -C ../app merge --ff-only origin/main' \
+    'git switch -q w && git merge -q --ff-only origin/main && git submodule update -q p'; do
+    expect 0 "$command"
+done
+# any other merge is refused, also when another option undoes --ff-only
+for command in 'git merge origin/main' 'git merge --no-ff x' 'git merge --squash x' 'git merge --ff x' \
+    'git merge --ff-only --no-ff x' 'git merge --no-ff --ff-only x' 'git merge --ff-only --ff x' \
+    'git merge --ff-only --squash x' 'git merge --ff-only --no-f x' 'git merge -- --ff-only'; do
+    expect 2 "$command"
+done
+# each merge is judged on its own
+for command in 'git merge --ff-only a && git merge b' 'git merge b; git merge --ff-only a' \
+    'bash -c "git merge x" --ff-only' 'find . -exec git merge x \; -exec git merge --ff-only y \;'; do
+    expect 2 "$command"
+done
+# --ff-only that is not an option of the merge does not let it through
+for command in 'git merge x -m "take --ff-only"' 'git merge -m "--ff-only" x' "git merge --message '--ff-only' x" \
+    'git merge -qm --ff-only x' 'git merge --mess --ff-only x' 'git merge -F --ff-only x' \
+    'git merge x # --ff-only' $'git merge x <<E\n--ff-only\nE' 'git merge x $(echo --ff-only)' \
+    'git merge x\ --ff-only' 'git merge x && echo --ff-only' 'git -C --ff-only merge x'; do
+    expect 2 "$command"
+done
+# options with a value, before and after --ff-only
+for command in 'git merge -m "a message" --ff-only x' 'git merge --ff-only -s ort x' \
+    'git merge --message=m --ff-only x' 'git merge "--ff-only" x'; do
     expect 0 "$command"
 done
 
