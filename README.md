@@ -354,6 +354,17 @@ A story takes a comment the same way: `skali-work story comment <ref>
 --body-file <f>`, with `--attach <file>...` after it for files. The text is
 needed. `skali-work story view` shows the comments below the story.
 
+A story's text is changed with `skali-work story edit`, and nothing else about
+the story changes. Save the text first with `skali-work story text <ref>`,
+which prints it alone, change a copy, and run `skali-work story edit <ref>
+--body-file <f> --base-file <f>`, with the saved text as the base. It refuses
+when the text on the service is no longer that one, so that nobody's change is
+overwritten. For a small change, `skali-work story edit <ref> --old <text>
+--new <text>` replaces a text that stands exactly once in the story, such as an
+`Answer:` line; `--base-file` can be given with it too. On GitHub it refuses a
+change of the section `## Parent`, which is the story's feature: that is for
+`story feature`.
+
 `skali-work story feature <ref> <feature>` moves a story that is there to
 another feature, given as for `story create --feature`: on Gitea `F3` or the
 URL, on GitHub the number or the URL of the PRD. It refuses a feature that is
