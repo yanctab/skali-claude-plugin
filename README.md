@@ -337,6 +337,12 @@ A story takes a comment the same way: `skali-work story comment <ref>
 --body-file <f>`, with `--attach <file>...` after it for files. The text is
 needed. `skali-work story view` shows the comments below the story.
 
+`skali-work story feature <ref> <feature>` moves a story that is there to
+another feature, given as for `story create --feature`: on Gitea `F3` or the
+URL, on GitHub the number or the URL of the PRD. It refuses a feature that is
+not there, and changes nothing else about the story. On GitHub it replaces the
+number in the story's section `## Parent`, or adds the section.
+
 A second label says what it is: `type/story` for something new or changed,
 `type/bug` for a fault, or `type/test` for a manual test of finished work.
 A test session runs a manual test, or you do when it is also marked by hand; a
