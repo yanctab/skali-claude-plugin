@@ -46,7 +46,7 @@
 #   skali-work question add <url> --title <summary> --body-file <f>
 #                                              a new one on a story or a pull
 #                                              request; prints its id
-#   skali-work question answer <url> Q<n> --body-file <f>
+#   skali-work question answer <url> Q<n> --body-file <f> [--change]
 #                                              records the developer's answer
 #
 # "create" prints the URL, and what could not be done on stderr.
@@ -128,6 +128,8 @@
 #   Options: <a / b>. Recommended: <a, and why>
 #   Question: <the question>
 # An answered one has the heading "### Q1 (answered): ..." and a line "Answer:".
+# A changed answer keeps that line and gets a line "Changed: <date>: ..." under
+# it, for each change: the last one is in force.
 # A blank line after the question ends it, and text in a code block is not read.
 # "question list" reads every open issue and pull request of the organisation,
 # and names each open question <repo>#<number>-Q<n>.
@@ -1062,24 +1064,29 @@ read_question_text() { # <f>
         fail "a question or an answer cannot hold a heading or a code block: write it without. Nothing was done." 2
 }
 
-question_answer() { # <url> Q<n> --body-file <f>
-    local path issue change
+question_answer() { # <url> Q<n> --body-file <f> [--change]
+    local path issue change changes=false prefix="Answer: " wanted=open
+    if [[ $# -eq 5 && "$5" == --change ]]; then
+        changes=true wanted=answered prefix="Changed: $(date +%F): "
+        set -- "${@:1:4}"
+    fi
     [[ $# -eq 4 && "$2" =~ ^[Qq]([0-9]+)$ && "$3" == --body-file ]] || usage
     local n="${BASH_REMATCH[1]}"
     path="$(work_path "$1")" || exit
     read_question_text "$4"
     issue="$(api "$path")"
     # only the body is written, so the title stays, and with it a draft
-    change="$(jq -c --argjson n "$n" --rawfile answer <(printf '%s' "$question_text") "$jq_questions"'
+    change="$(jq -c --argjson n "$n" --argjson changes "$changes" --arg prefix "$prefix" \
+        --rawfile answer <(printf '%s' "$question_text") "$jq_questions"'
         .body | parse
-        | ([.questions[] | select(.n == $n and (.answered | not))][0]) as $q
+        | ([.questions[] | select(.n == $n and .answered == $changes)][0]) as $q
         | select($q != null)
         | (if .lines[$q.start] | endswith("\r") then "\r" else "" end) as $cr
         | .lines
         | .[$q.start] |= sub("^### Q(?<n>[0-9]+):"; "### Q\(.n) (answered):")
-        | {body: (.[:$q.end + 1] + ("Answer: " + $answer | split("\n") | map(. + $cr)) + .[$q.end + 1:]
+        | {body: (.[:$q.end + 1] + ($prefix + $answer | split("\n") | map(. + $cr)) + .[$q.end + 1:]
             | join("\n"))}' <<< "$issue")"
-    [[ -n "$change" ]] || fail "$1 has no open question Q$n. Nothing was done." 3
+    [[ -n "$change" ]] || fail "$1 has no $wanted question Q$n. Nothing was done." 3
     api -X PATCH "$path" --input - <<< "$change" > /dev/null
 }
 

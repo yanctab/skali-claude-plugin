@@ -167,6 +167,16 @@ record it with `skali-work question answer <url> Q<n> --body-file /dev/stdin`
 in the same way, with the developer's own words, and tell the session that asked, by the id.
 Never record an answer that the developer did not give.
 
+**When a session tells you that a question is answered** (`/skali:answer`
+sends this), the answer is recorded already: record nothing. Do not take the
+count from the message: look in `skali-work question list` for the pull request
+or story. While questions remain, only note it. When the pull request or story
+has no open question left, wake the session that holds it, whether it is that
+session's current work or next (`skali-work session list`), with the answers:
+send it the ids, and `skali-work question view <id>` shows each answer. For a
+story that stopped before building, or a session that is gone, the rules below
+apply.
+
 **A story that stopped with questions before building** has nothing built,
 and its worker names it with the ids. Once `skali-work story view` shows each
 of its questions as `(answered)`, send the story back to its worker, with its
