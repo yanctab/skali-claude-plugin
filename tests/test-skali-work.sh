@@ -280,6 +280,13 @@ no_comment() { # <arguments of pr comment...>: exit 2, and nothing was asked
 check_criterion "not without a file, or with one that cannot be read" \
     'no_comment "$url" && no_comment "$url" --attach && no_comment "$url" "$WORK/a.png" &&
      no_comment "$url" --attach "$WORK/a.png" "$WORK/none.png" && no_comment "$url" --attach "$WORK"'
+says_attach_is_missing() { # <arguments of pr comment...>: one line, and nothing was asked
+    no_comment "$@" && [ "$(wc -l < "$WORK/notes")" -eq 1 ] &&
+    grep -q "needs at least one --attach <file>.*skali-work story comment <ref> --body-file <f>.*Nothing was done" "$WORK/notes"
+}
+check_criterion "without --attach it says in one line what is missing and what to use instead" \
+    'says_attach_is_missing "$url" --body-file "$WORK/note.md" && says_attach_is_missing "$url" &&
+     says_attach_is_missing "$url" "$WORK/a.png"'
 check_criterion "not with a text file that is missing or empty, or --body-file after the files" \
     'no_comment "$url" --body-file "$WORK/none.md" --attach "$WORK/a.png" &&
      no_comment "$url" --body-file "$WORK/empty.md" --attach "$WORK/a.png" &&
