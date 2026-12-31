@@ -34,9 +34,18 @@ check_criterion "it waits with one command, once a minute at most" \
     "says '\`gh pr checks <url> --watch --interval 60\`' && says 'Never write a loop or \`sleep\` of your own.'"
 check_criterion "ci-monitor asks once a minute at most too" \
     "! grep -E 'gh (pr checks|run watch)' agents/ci-monitor.md | grep -vq -- '--interval 60' && ! grep -q 'Bash(sleep' agents/ci-monitor.md"
-check_criterion "without CI it runs the check after each push" \
-    "says 'When a draft is open, and after each push to it, run \`skali-work pr check <url>\`'"
+check_criterion "without CI it runs the check when the draft is finished and after each push" \
+    "says 'When your draft is finished, and after each push to it, run \`skali-work pr check <url>\`'"
+check_criterion "it waits for no check turn" "says 'Do not wait for a check turn.'"
+check_criterion "and does not run it again because main has changed" \
+    "! says 'Run it again too when the orchestrating session says that \`main\` has changed'"
+check_criterion "it knows that the check lock only queues checks in the same clone" \
+    "says 'The check lock only queues checks in the same clone.'"
 check_criterion "it writes no result of its own" "says 'Never write such a result in another way.'"
+check_criterion "on Gitea it checks main after its pull request was merged" \
+    "says 'When \`skali-wait-for-merge\` says that your pull request on Gitea is merged, run \`skali-work check main\` in that repo'"
+check_criterion "it reports a failed main check as blocked, with the link to the commit" \
+    "says 'When it fails, send the orchestrating session \"blocked\", with the link to the commit'"
 check_criterion "it takes up a story that failed its test" "says '**A story that failed its test** comes back to you'"
 check_criterion "a job is not finished while its pull request is open" \
     "says 'A job is not finished while its pull request is open'"
@@ -46,6 +55,8 @@ check_criterion "a refused command is not reworded" \
     "says 'Never write the command another way so that the hook misses it'"
 check_criterion "a force push is only to its own branch, with a lease" \
     "says 'push with \`--force-with-lease=<branch>:<old commit>\`. Never force-push another branch.'"
+check_criterion "it rebases only on a conflict, so a draft only behind main goes to its check" \
+    "says 'Rebase only then: a draft that is only behind \`main\` goes straight to its check.'"
 check_criterion "a second piece of work is recorded by the orchestrating session, which is told of each" \
     "says '\`skali-work session set <session> <story or PR> <story or PR>\`' &&
      says 'You do not write that record' && says 'name every one you have open'"
