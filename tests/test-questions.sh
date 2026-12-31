@@ -140,6 +140,18 @@ check_criterion "the title is not changed, so a draft stays one" \
 check_criterion "it is no longer listed" '! work question list | grep -q "app#3"'
 check_criterion "one that is answered is not answered again" \
     '! work question answer http://gitea.test/club/app/pulls/3 Q1 --body-file "$WORK/answer" && grep -q "no open question Q1" "$WORK/notes"'
+# --- changing an answer ---
+item app 8 true "feat: z" $'## Questions\n\n### Q1 (answered): colour\nContext: c\nQuestion: which?\nAnswer: red,\nas before\n\n### Q2: size\nContext: c\nQuestion: big?'
+echo "blue" > "$WORK/changed"
+change() { work question answer http://gitea.test/club/app/pulls/8 "$1" --body-file "$WORK/changed" --change; }
+today="$(date +%F)"
+check_criterion "with --change a new answer is added under the old one, dated" \
+    'change Q1 && [ "$(body_of app-8)" = "$(printf "## Questions\n\n### Q1 (answered): colour\nContext: c\nQuestion: which?\nAnswer: red,\nas before\nChanged: %s: blue\n\n### Q2: size\nContext: c\nQuestion: big?" "$today")" ]'
+check_criterion "view shows the new answer last" \
+    '[ "$(work question view app#8-Q1 | tail -n 1)" = "Changed: $today: blue" ]'
+check_criterion "--change is refused for a question without an answer" \
+    '! change Q2 && grep -q "no answered question Q2" "$WORK/notes"'
+
 rm -f "$WORK/patched"
 check_criterion "another host is refused, and nothing is written" \
     '! work question answer http://elsewhere.test/club/plan/issues/4 Q1 --body-file "$WORK/answer" &&
