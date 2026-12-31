@@ -147,7 +147,7 @@ update the record first: `set` again, or `skali-work session free <session>`
 when it has nothing left. Then show the status.
 
 For the status tables, load `skali:status`: the PRDs, the sessions and the
-check queue. Show them as they are, without adding details, and do not make
+open pull requests by repo. Show them as they are, without adding details, and do not make
 tables of your own for the same things. Above them, say what changed. Below
 them, list the pull requests to merge, with links, never a draft among them,
 the id of each open question with its summary, and the other things only the

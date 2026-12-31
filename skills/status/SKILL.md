@@ -1,6 +1,6 @@
 ---
 name: status
-description: Show the whole picture as tables, the open PRDs, what each Claude session works on and the check queue, by running the list skills one after the other. Read-only.
+description: Show the whole picture as tables, the open PRDs, what each Claude session works on and the open pull requests by repo, by running the list skills one after the other. Read-only.
 model: inherit
 effort: low
 disable-model-invocation: true

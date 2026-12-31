@@ -25,6 +25,7 @@ answer() { cat "$WORK/gitea/$1.json" 2> /dev/null || { echo "gt: 404 $2" >&2; ex
 IFS=/ read -r _ _ repo _ number <<< "$2"
 case "$2" in
     "repos/issues/search?type=pulls&state=open&owner=club&"*) answer search "$2" ;;
+    repos/club/*/branches/main) answer "branch-$repo" "$2" ;;
     repos/club/*/pulls/*) answer "pull-$repo-$number" "$2" ;;
     repos/club/*/statuses/*) cat "$WORK/gitea/statuses-$number.json" 2> /dev/null || echo '[[]]' ;;
     *) exit 2 ;;
@@ -60,7 +61,16 @@ search() {
     done | jq -s '[.]' > "$WORK/gitea/search.json"
 }
 
-# --- the check queue on Gitea ---
+# main_of <repo> <commit> [<status of its check>]
+main_of() {
+    echo "{\"name\": \"main\", \"commit\": {\"id\": \"$2\"}}" > "$WORK/gitea/branch-$1.json"
+    [[ -z "${3:-}" ]] ||
+        echo "[[{\"id\": 1, \"context\": \"just lint and test\", \"status\": \"$3\", \"description\": \"x with main $2\"}]]" \
+            > "$WORK/gitea/statuses-$2.json"
+}
+main_row() { grep "^| $1 | main |" <<< "$(queue)"; }
+
+# --- queue list on Gitea ---
 echo '[[]]' > "$WORK/gitea/search.json"
 check_criterion "without open pull requests the queue says so" '[ "$(queue)" = "No open pull requests." ]'
 
@@ -69,21 +79,38 @@ pull app 12 true success main0
 pull app 9 true failure main1
 pull app 15 false success main1
 search app 15 web 3 app 12 app 9
+main_of app appmain success
+main_of web webmain
 table="$(queue)"
-expected='| Repo | Pull request | State | Check |
-|---|---|---|---|
-| app | [#15](http://gitea.test/club/app/pulls/15) | ready | passed |
-| app | [#9](http://gitea.test/club/app/pulls/9) | draft | failed |
-| app | [#12](http://gitea.test/club/app/pulls/12) | draft | passed |
-| web | [#3](http://gitea.test/club/web/pulls/3) | draft | none |'
-check_criterion "the queue is one table, by repo: the ready ones, then the drafts, oldest first, with their check" \
+expected='| Repo | Pull request | State | Check | Conflicts |
+|---|---|---|---|---|
+| app | main |  | passed |  |
+| app | [#15](http://gitea.test/club/app/pulls/15) | ready | passed | unknown |
+| app | [#9](http://gitea.test/club/app/pulls/9) | draft | failed | unknown |
+| app | [#12](http://gitea.test/club/app/pulls/12) | draft | passed | unknown |
+| web | main |  | none |  |
+| web | [#3](http://gitea.test/club/web/pulls/3) | draft | none | unknown |'
+check_criterion "the queue is one table, grouped by repo, with each check and its conflicts" \
     '[ "$table" = "$expected" ]'
+main_of web webmain failure
+check_criterion "a repo whose main check failed says so" '[ "$(main_row web)" = "| web | main |  | failed |  |" ]'
+main_of web webmain pending
+check_criterion "and one whose main check runs" '[ "$(main_row web)" = "| web | main |  | running |  |" ]'
+main_of web newer
+check_criterion "it is the check of main's newest commit, not of an earlier one" \
+    '[ "$(main_row web)" = "| web | main |  | none |  |" ]'
+rm "$WORK/gitea/branch-web.json"
+table="$(queue)"
+check_criterion "a main that cannot be read is unknown, with the reason, and the rest is shown" \
+    'grep -qF "| web | main |  | unknown |  |" <<< "$table" && grep -q "404" "$WORK/notes" &&
+     grep -qF "[#3]" <<< "$table"'
+main_of web webmain
 
 rm "$WORK/gitea/pull-app-9.json"
 table="$(queue)"
 check_criterion "a check that cannot be read is unknown, with the reason, and the rest is shown" \
-    'grep -qF "| app | [#9](http://gitea.test/club/app/pulls/9) | draft | unknown |" <<< "$table" &&
-     grep -q "404" "$WORK/notes" && [ "$(wc -l <<< "$table")" -eq 6 ]'
+    'grep -qF "| app | [#9](http://gitea.test/club/app/pulls/9) | draft | unknown | unknown |" <<< "$table" &&
+     grep -q "404" "$WORK/notes" && [ "$(wc -l <<< "$table")" -eq 8 ]'
 
 # --- GitHub ---
 cat > "$WORK/bin/gh" << 'FAKE'
@@ -94,12 +121,15 @@ while [[ $# -gt 0 ]]; do
         --jq) filter="$2"; shift ;;
         search) what=search; shift ;;
         view) what=view; url="$2"; shift ;;
+        api) what=main ;;
+        name=*) repo="${1#name=}" ;;
     esac
     shift
 done
 case "$what" in
     search) cat "$WORK/search.json" ;;
     view) jq -r "$filter" "$WORK/view-${url##*/}.json" ;;
+    main) jq -r "$filter" "$WORK/main-$repo.json" ;;
 esac
 FAKE
 chmod +x "$WORK/bin/gh"
@@ -109,8 +139,18 @@ hub=https://github.com/club/app/pull
 echo "[{\"url\": \"$hub/30\", \"number\": 30, \"isDraft\": true, \"repository\": {\"name\": \"app\"}}]" > "$WORK/search.json"
 jq -n --arg url "$hub/30" '{url: $url, title: "t", body: "", author: {login: "bot"}, state: "OPEN", isDraft: true,
     headRefOid: "abc", mergeable: "MERGEABLE", statusCheckRollup: [{status: "IN_PROGRESS"}]}' > "$WORK/view-30.json"
+# on_main <state of the CI of main's newest commit, or null>
+on_main() {
+    jq -n --argjson state "$1" '{data: {repository: {ref: {target:
+        {statusCheckRollup: (if $state == null then null else {state: $state} end)}}}}}' > "$WORK/main-app.json"
+}
+for pair in '"SUCCESS" passed' '"FAILURE" failed' '"ERROR" failed' '"PENDING" running' 'null none'; do
+    read -r state verdict <<< "$pair"
+    on_main "$state"
+    check_criterion "on GitHub main with CI $state is $verdict" '[ "$(main_row app)" = "| app | main |  | $verdict |  |" ]'
+done
 check_criterion "on GitHub it shows the open pull requests of the owner, with their CI" \
-    '[ "$(queue | tail -n 1)" = "| app | [#30]($hub/30) | draft | running |" ]'
+    '[ "$(queue | tail -n 1)" = "| app | [#30]($hub/30) | draft | running | no |" ]'
 
 # --- the status skill ---
 cd "$ROOT" || exit 1
@@ -121,7 +161,7 @@ says() { tr -s '\n ' ' ' < "$1" | grep -qF -- "$2"; }
 
 check_criterion "the command includes the skill" "[ -f $command ] && grep -qF '$skill' $command"
 check_criterion "Claude may invoke the command itself" "[ -f $command ] && ! grep -q 'disable-model-invocation' $command"
-check_criterion "the parts are one list of skills: the PRDs, the sessions, the check queue, in that order" \
+check_criterion "the parts are one list of skills: the PRDs, the sessions, the open pull requests, in that order" \
     '[ "$(grep "^- \`skali:" "$skill")" = "- \`skali:list-prds\`
 - \`skali:list-sessions\`
 - \`skali:list-queue\`" ]'
@@ -163,15 +203,25 @@ orchestrate=skills/orchestrate/SKILL.md
 check_criterion "the orchestrator shows the status with the status skill" \
     "says $orchestrate 'For the status tables, load \`skali:status\`' && ! grep -qF '| Session | PRD | Now |' $orchestrate"
 for f in $orchestrate commands/orchestrate.md; do
-    check_criterion "$f may read the check queue" "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-work queue list)'"
+    check_criterion "$f may read the open pull requests by repo" "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-work queue list)'"
 done
+
+# --- no order of checks ---
+for f in $queue_skill $queue_command $skill $command $orchestrate README.md bin/skali-work; do
+    check_criterion "$f does not call the pull requests a check queue, or give an order of checks" \
+        "! tr -s '\\n# ' ' ' < $f | grep -qiE 'check queue|order they get their check'"
+done
+check_criterion "the list-queue skill describes the table: by repo, with check, conflicts and main" \
+    "says $queue_skill 'grouped by repo' && says $queue_skill 'conflicts (\"yes\", \"no\" or \"unknown\")' &&
+     says $queue_skill \"main's newest commit\""
 
 # --- the README ---
 check_criterion "the README lists the commands" \
     "grep -qF '| \`/skali:status\` |' README.md && grep -qF '| \`/skali:list-queue\` |' README.md"
-check_criterion "and describes the three tables and the queue's order" \
+check_criterion "and describes the three tables and the table by repo" \
     "says README.md '**\`/skali:status\`**' && says README.md '**\`/skali:list-queue\`**' && says README.md 'calls \`list-prds\`, \`list-sessions\` and \`list-queue\`' &&
-     says README.md 'the ready ones first, then the drafts, oldest first'"
+     says README.md 'grouped by repo' && says README.md 'conflicts (\"yes\", \"no\" or \"unknown\")' &&
+     says README.md \"main's newest commit\""
 check_criterion "and says that the orchestrator uses it" "says README.md 'It shows the status with \`/skali:status\`'"
 check_criterion "and that it works on GitHub and on Gitea" "says README.md '\`list-sessions\`, \`list-queue\`, \`status\`,'"
 

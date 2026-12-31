@@ -29,7 +29,11 @@ cat > "$WORK/bin/gt" << 'FAKE'
 case "$*" in
     --version) echo "https://gitea.com/gitea/cli/ stand-in" ;;
     "api repos/club/app/pulls/1") cat "$WORK/pull.json" ;;
+    "api repos/club/app/pulls/2") cat "$WORK/pull-2.json" ;;
+    "api repos/club/web/pulls/3") cat "$WORK/pull-3.json" ;;
+    "api repos/issues/search?type=pulls&state=open&owner=club&"*) cat "$WORK/search.json" ;;
     "api repos/club/app/statuses/"*" --paginate --slurp") jq -s . "$WORK/statuses.json" ;;
+    "api repos/club/web/statuses/"*" --paginate --slurp") echo '[[]]' ;;
     "pr ready "*) echo "$*" >> "$WORK/calls" ;;
     "api user --jq .login") echo bot ;;
     "api orgs/club/teams"*) ;;
@@ -159,6 +163,25 @@ folder=other
 check_criterion "from a clone of another repo it says where to run it" \
     'not_ready "run it in a clone of club/app, the pull request.s repo"'
 folder=app
+
+# --- queue list ---
+# a second pull request of app, ready and in conflict, and one of another repo
+jq --arg sha "$(seed rev-parse clash)" '.draft = false | .head.sha = $sha
+    | .html_url = "http://gitea.localhost:3000/club/app/pulls/2"' "$WORK/pull.json" > "$WORK/pull-2.json"
+git -C "$WORK/origin.git" update-ref refs/pull/2/head "$(seed rev-parse clash)"
+jq '.html_url = "http://gitea.localhost:3000/club/web/pulls/3" | .base.repo.full_name = "club/web"' \
+    "$WORK/pull.json" > "$WORK/pull-3.json"
+jq -s '[map({html_url, number: (.html_url | split("/")[-1] | tonumber), repository: {full_name: .base.repo.full_name},
+    pull_request: {draft}})]' "$WORK/pull-3.json" "$WORK/pull.json" "$WORK/pull-2.json" > "$WORK/search.json"
+table="$(work queue list)"
+at=http://gitea.localhost:3000/club
+row() { grep -F "[#$1]" <<< "$table"; }
+check_criterion "queue list shows each pull request with its repo, number, state, verdict and conflicts" \
+    '[ "$(head -n 1 <<< "$table")" = "| Repo | Pull request | State | Check | Conflicts |" ] &&
+     [ "$(row 2)" = "| app | [#2]($at/app/pulls/2) | ready | passed | yes |" ] &&
+     [ "$(row 1)" = "| app | [#1]($at/app/pulls/1) | draft | passed | no |" ]'
+check_criterion "where the probe cannot run for a repo, its conflicts are unknown" \
+    '[ "$(row 3)" = "| web | [#3]($at/web/pulls/3) | draft | none | unknown |" ]'
 
 echo ""
 if [ $ERRORS -eq 0 ]; then
