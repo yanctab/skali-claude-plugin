@@ -441,6 +441,13 @@ failed, with the path of the log when it failed. It waits for the same lock as
 `pr check`, so one clone never runs two tests at once. It is for the worker
 whose pull request was merged, to run after the merge.
 
+Both checks write "stopped" when Ctrl-C, `SIGTERM` or `SIGHUP` stops them. When
+Esc interrupts a session, Claude Code (seen in 2.1.358) sends `SIGTERM` to the
+process group of the command in the foreground, and `SIGKILL` about 1.5 s
+later. That is time enough to write "stopped". When the checked folder is too
+large to remove in that time, git finishes removing it, and an empty folder
+stays in `/tmp`.
+
 Sessions wait without asking again and again. For a merge on GitHub,
 `skali-wait-for-merge` listens for GitHub's event; where that is not possible
 it asks, less and less often, up to every five minutes. The orchestrating

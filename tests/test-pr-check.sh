@@ -38,11 +38,14 @@ case "$*" in
     *) echo "unexpected: gt $*" >&2; exit 1 ;;
 esac
 FAKE
-# just fails at the step $FAIL_STEP, and with $STOP stops the whole run. It
-# needs the files of the submodules.
+# just fails at the step $FAIL_STEP, and sends the signal $STOP to the whole
+# run. It needs the files of the submodules.
 cat > "$WORK/bin/just" << 'FAKE'
 #!/bin/bash
-[[ -z "${STOP:-}" ]] || kill -TERM 0
+if [[ -n "${STOP:-}" ]]; then
+    trap 'exit 130' INT # as the real just: it catches SIGINT and exits by itself
+    kill "-$STOP" 0
+fi
 [[ ! -f .gitmodules || -f part/inside ]] || { echo "the submodule is not there"; exit 1; }
 [[ "$1" != "${FAIL_STEP:-}" ]] || { echo "the $1 step broke"; exit 1; }
 FAKE
@@ -58,6 +61,10 @@ cat > "$WORK/bin/git" << 'FAKE'
 "$REAL_GIT" "$@" || exit
 if [[ -n "${OTHER_FETCH:-}" && " $* " == *" fetch "* ]]; then
     "$REAL_GIT" fetch --quiet origin
+fi
+# as Claude Code does after Esc: SIGKILL, while the folder is being removed
+if [[ -n "${KILL_AT_REMOVE:-}" && " $* " == *" worktree remove "* ]]; then
+    kill -KILL "$PPID"
 fi
 FAKE
 chmod +x "$WORK/bin/"*
@@ -137,10 +144,29 @@ check_criterion "a failing check main writes failure, names the log and exits no
      grep -q "the test step broke" "$log" && [ "$(tail -n 1 "$WORK/statuses")" = "failure: failed in just test with main $main_commit" ]'
 unset FAIL_STEP
 
-export STOP=yes WRAP="setsid --wait"
-check_criterion "a check main stopped half-way writes that it was stopped" \
-    '! work check main && [ "$(tail -n 1 "$WORK/statuses")" = "error: stopped with main $main_commit" ]'
-unset STOP WRAP
+# stopped half-way, by a signal to its whole process group. The shell that runs
+# this test may ignore SIGINT, so it is set back.
+stopped() { # <exit status> <skali-work arguments>...
+    local want="$1" code=0
+    shift
+    work "$@" || code=$?
+    [ "$code" -eq "$want" ] &&
+        [ "$(tail -n 1 "$WORK/statuses")" = "error: stopped with main $main_commit" ] &&
+        [ "$(repo worktree list | wc -l)" -eq 1 ] && [ -z "$(repo for-each-ref refs/skali-check)" ]
+}
+export WRAP="setsid --wait env --default-signal=INT,TERM,HUP"
+seed push -qf "$WORK/origin.git" topic:refs/pull/1/head
+for stop in INT:130 TERM:143 HUP:129; do
+    export STOP="${stop%:*}"
+    check_criterion "a check main stopped with SIG$STOP writes that it was stopped and leaves nothing" \
+        'stopped ${stop#*:} check main'
+    check_criterion "and so does a pr check" 'stopped ${stop#*:} pr check "$url"'
+done
+# its empty temporary folder stays, so it goes in ours
+export STOP=TERM KILL_AT_REMOVE=yes TMPDIR="$WORK"
+check_criterion "a stopped check killed while it removes its folder has written that and left no refs" \
+    'stopped 137 check main'
+unset STOP KILL_AT_REMOVE TMPDIR WRAP
 
 # held as "pr check" holds it, by another run in this clone
 exec 8> "$WORK/repo/.git/skali-check.lock"

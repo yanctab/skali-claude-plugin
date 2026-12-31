@@ -784,12 +784,14 @@ write_check() { # <state> <words>
 }
 end_check() { # also when it is stopped half-way
     [[ -z "$check_running" ]] || write_check error stopped || true
+    # before the folder: after Esc there is about 1.5 s until SIGKILL, and a
+    # large folder takes longer. git goes on removing it, but this shell does not
+    git update-ref -d refs/skali-check/main || true
+    git update-ref -d refs/skali-check/pull || true
     if [[ -n "$check_folder" ]]; then
         git worktree remove --force "$check_folder/repo" 2> /dev/null || true
         rm -rf "$check_folder"
     fi
-    git update-ref -d refs/skali-check/main || true
-    git update-ref -d refs/skali-check/pull || true
 }
 # What "pr check" and "check main" share. start_check, then check_commit is
 # set, then open_check, then run_check.
@@ -799,6 +801,9 @@ start_check() { # [<refspec>...]: takes the lock, fetches main and them
     flock 9
     check_folder="" check_running=""
     trap end_check EXIT
+    # just catches Ctrl-C and exits by itself, so without this bash would go on
+    # and write that the step failed
+    trap 'exit 130' INT
     # refs of its own, not FETCH_HEAD: any other fetch in this folder writes that
     git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" "$@"
     check_main="$(git rev-parse refs/skali-check/main)"
