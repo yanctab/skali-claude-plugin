@@ -299,6 +299,21 @@ expect "a story takes an answer too" "No open questions." "$(work question list)
 expect "an answer is not written on another host" refused \
     "$(result work question answer http://elsewhere.example/club/plan/issues/1 Q1 --body-file "$XDG_CONFIG_HOME/answer")"
 
+# --- a story's text is changed ---
+kept() { # what an edit must not change
+    echo "$(agent_api GET /repos/club/plan/issues/1 | jq -c '[.title, .milestone.id, [.labels[].name], .state]') $(place 1)"
+}
+before=$(kept)
+work story text 1 > "$XDG_CONFIG_HOME/base"
+sed 's/^One\.$/Two./' "$XDG_CONFIG_HOME/base" > "$XDG_CONFIG_HOME/new"
+work story edit 1 --body-file "$XDG_CONFIG_HOME/new" --base-file "$XDG_CONFIG_HOME/base"
+expect "a story's text is replaced, and view shows it" "Two." "$(work story view 1 | grep -x 'Two\.')"
+expect "an edit of a text that changed since it was read is refused" "refused Two." \
+    "$(result work story edit 1 --body-file "$XDG_CONFIG_HOME/base" --base-file "$XDG_CONFIG_HOME/base") $(work story text 1 | grep -x 'Two\.')"
+work story edit 1 --old "Answer: Take b." --new "Answer: Take a."
+expect "an answer is changed in the text" "Answer: Take a." "$(work question view plan#1-Q1 | grep '^Answer:')"
+expect "and nothing else of the story" "$before" "$(kept)"
+
 # --- a story for another repo ---
 away=$(work story create --feature F1 --title "Elsewhere" --body-file "$text" --repo other)
 expect "a story can be for another repo" '["other",false]' "$(stories '.[] | select(.title == "Elsewhere") | [.repo, .here]')"

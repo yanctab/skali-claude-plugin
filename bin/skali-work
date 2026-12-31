@@ -11,6 +11,14 @@
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]... [--repo <name>]
 #                           [--type story|bug|test]
 #   skali-work story view <ref>
+#   skali-work story text <ref>                the story's text alone, to change it
+#   skali-work story edit <ref> --body-file <f> --base-file <f>
+#                                              replaces the story's text; refused
+#                                              when it is no longer that of
+#                                              --base-file, saved with "story text"
+#   skali-work story edit <ref> --old <text> --new <text> [--base-file <f>]
+#                                              replaces <text>, which has to
+#                                              stand exactly once in the story
 #   skali-work story feature <ref> <feature>   sets the feature of a story
 #   skali-work story comment <ref> --body-file <f> [--attach <file>...]
 #                                              a comment on the story, such as the
@@ -948,6 +956,101 @@ story_comment() { # <ref> --body-file <f> [--attach <file>...]
     post_comment issue "$url"
 }
 
+# --- the text of a story -----------------------------------------------------
+
+# Prints the story as JSON, with its text in .body, and sets story_at to where
+# it is written. Called without a command substitution, so that a failure ends
+# the program.
+story_at="" story_json=""
+read_story() { # <ref>
+    local number
+    number="$(issue_number "$1")"
+    check_host "$1" "Nothing was done."
+    if [[ "$service" == github ]]; then
+        story_at="$number"
+        [[ "$1" != http* ]] || story_at="$1"
+        story_json="$(gh issue view "$story_at" --json body --jq .)"
+    else
+        story_at="repos/$plan/issues/$number"
+        story_json="$(gt api "$story_at")"
+    fi
+}
+
+write_story() { # <JSON with .body>
+    if [[ "$service" == github ]]; then
+        jq -j .body <<< "$1" | gh issue edit "$story_at" --body-file - > /dev/null
+    else
+        gt api -X PATCH "$story_at" --input - <<< "$1" > /dev/null
+    fi
+}
+
+story_text() { # <ref>
+    [[ $# -eq 1 ]] || usage
+    read_story "$1"
+    jq -j '.body // ""' <<< "$story_json"
+}
+
+# jq: a text as it is compared: GitHub and the web editors write other line
+# endings than a file has
+jq_plain='def plain: gsub("\r"; "") | sub("\n+$"; "");'
+
+story_edit() { # <ref> (--body-file <f> --base-file <f> | --old <text> --new <text> [--base-file <f>])
+    local ref="${1:-}" body base old new change why
+    shift
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --body-file | --base-file)
+                [[ $# -ge 2 && -r "$2" ]] || fail "$1 is missing its file, or it cannot be read. Nothing was done." 2
+                ;;
+            --old | --new) [[ $# -ge 2 ]] || fail "$1 needs a value. Nothing was done." 2 ;;
+            *) fail "unknown argument: $1. Nothing was done." 2 ;;
+        esac
+        case "$1" in
+            --body-file) body="$2" ;;
+            --base-file) base="$2" ;;
+            --old) old="$2" ;;
+            --new) new="$2" ;;
+        esac
+        shift 2
+    done
+    # one of the two ways, and all of it
+    if [[ -n "${body:-}" ]]; then
+        [[ -z "${old+given}${new+given}" ]] || usage
+        [[ -n "${base:-}" ]] ||
+            fail "--base-file is missing: save the text with 'skali-work story text' before you change it. Nothing was done." 2
+    else
+        [[ -n "${old:-}" && -n "${new+given}" ]] || usage
+    fi
+    read_story "$ref"
+    change="$(jq -c --rawfile body "${body:-/dev/null}" --rawfile base "${base:-/dev/null}" \
+        --arg old "${old:-}" --arg new "${new:-}" --argjson based "$([[ -n "${base:-}" ]] && echo true || echo false)" \
+        "$jq_plain"'
+        (.body // "") as $now
+        | if $based and ($now | plain) != ($base | plain) then
+            {why: "the text of the story changed since it was read. Read it again with \u0027skali-work story text\u0027"}
+        elif $old == "" then {$body}
+        else
+            ($now | gsub("\r"; "")) as $text | ($old | gsub("\r"; "")) as $old
+            | ($text | indices($old) | length) as $times
+            | if $times != 1 then
+                {why: "--old stands \($times) times in the text of the story, not once. It may have changed since you read it"}
+            else
+                ($text | split($old) | join($new | gsub("\r"; ""))) as $body
+                | {body: (if $now | contains("\r\n") then $body | gsub("\n"; "\r\n") else $body end)}
+            end
+        end
+        | if .body and (.body | test("[^ \t\r\n]") | not) then {why: "that would leave the story with an empty text"} else . end' \
+        <<< "$story_json")"
+    why="$(jq -r '.why // empty' <<< "$change")"
+    [[ -z "$why" ]] || fail "$why. Nothing was done." 3
+    # on GitHub the section Parent of the text is the story's feature
+    [[ "$service" != github ]] || jq -e --argjson change "$change" '
+        def parent: [gsub("\r"; "") | capture("(^|\n)## Parent[ \t]*\n\\s*#(?<n>[0-9]+)").n][0];
+        (.body // "" | parent) == ($change.body | parent)' <<< "$story_json" > /dev/null ||
+        fail "that would change the feature of the story, its section '## Parent': that is for 'skali-work story feature'. Nothing was done." 3
+    write_story "$change"
+}
+
 # --- questions to the developer ----------------------------------------------
 
 # jq: the questions in a text. "lines" are those of the text; each question has
@@ -1586,6 +1689,8 @@ case "$service $command" in
     *" pr create") read_options "$@"; check_pr_title; "${service}_pr_create" ;;
     *" pr comment") pr_comment "$@" ;;
     *" story comment") story_comment "$@" ;;
+    *" story text") story_text "$@" ;;
+    *" story edit") story_edit "$@" ;;
     *" pr edit")
         url="$1"
         shift
