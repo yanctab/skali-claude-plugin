@@ -28,8 +28,23 @@ check_criterion "it does not check in a loop, and reads only what it needs" \
     "says 'Never check in a loop, on a timer or with \`sleep\`' && says 'read only that one.'"
 check_criterion "it reads the slices of one PRD, never of all" "says 'never for all of them'"
 check_criterion "it never calls gh, which a repo on Gitea refuses" "! grep -qE '\bgh (pr|issue)\b' $SKILL $COMMAND"
-check_criterion "without CI the worker runs the check, and again when main has changed" \
-    "says 'When \`checks\` is \`none\` or \`outdated\`, ask the worker to run it'"
+check_criterion "without CI the worker runs the check" \
+    "says 'When \`checks\` is \`none\`, ask the worker to run it.'"
+check_criterion "no new check after another merge, and no one draft at a time" \
+    "says 'A check that passed stays passed when other pull requests are merged' &&
+     ! says 'Do one draft at a time' && ! says 'outdated\`'"
+check_criterion "drafts are checked and marked ready in parallel, per repo" \
+    "says 'Drafts can be checked and marked ready in parallel' &&
+     says 'Checks are per repo: nothing in one repo waits on another.' &&
+     says 'was in practice applied across all repos'"
+check_criterion "pr ready runs in a clone of the pull request's repo" \
+    "says 'Run \`skali-work pr ready\` in a clone of the pull request'\\''s repo'"
+check_criterion "a failing main is fixed or reverted before more drafts are ready" \
+    "says 'When a worker reports the check of \`main\` failing, as \"blocked\", a fix or a revert comes before more drafts of that repo are marked ready.'"
+check_criterion "it states the accepted risk and how a clash is caught" \
+    "says 'Drafts marked ready in a batch can still clash, and that risk is accepted.' &&
+     says 'merge button catches textual conflicts' &&
+     says '\`main\`'\\''s own check after each merge' && says 'GitHub CI at sync catch semantic breakage'"
 check_criterion "a story that failed goes back to the session that wrote it" \
     "says 'give it to the session that wrote the code, without a new issue'"
 check_criterion "one PRD per session" "says 'One PRD per session, and one session per PRD.'"
@@ -100,6 +115,11 @@ for f in $SKILL $COMMAND; do
     check_criterion "$f may see and message the sessions" \
         "grep '^allowed-tools:' $f | grep -q 'ListAgents, SendMessage'"
 done
+readme() { tr -s '\n ' ' ' < README.md | grep -qF -- "$1"; }
+check_criterion "the README describes the same check flow" \
+    "readme 'Drafts are checked and marked ready in parallel, and checks are per repo' &&
+     readme 'a fix or a revert comes before more drafts of that repo are marked ready' &&
+     readme 'merge button catches textual conflicts' && readme 'GitHub CI at sync catch semantic breakage'"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:orchestrate\` |' README.md"
 
 echo ""
