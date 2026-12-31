@@ -11,6 +11,7 @@
 #   skali-work story create --feature <ref> --title <t> --body-file <f> [--blocked-by <ref>]... [--repo <name>]
 #                           [--type story|bug|test]
 #   skali-work story view <ref>
+#   skali-work story feature <ref> <feature>   sets the feature of a story
 #   skali-work story comment <ref> --body-file <f> [--attach <file>...]
 #                                              a comment on the story, such as the
 #                                              design that was chosen
@@ -342,6 +343,33 @@ github_story_create() {
     github_create "$title" "$text"
 }
 
+# A story of GitHub names its feature in its section "## Parent": only that
+# number is replaced.
+github_story_feature() { # <story ref> <feature ref>
+    local story parent name issue line
+    story="$(issue_number "$1")"
+    [[ "$2" =~ ^(#|https?://[^ ]+/issues/)?[0-9]+/?$ ]] ||
+        fail "not a feature: $2. On GitHub give the number or the URL of its PRD. Nothing was done." 2
+    # only the number goes into the story, so both have to be here
+    for name in "$@"; do
+        [[ "$name" != http* || "${name,,}" == "https://github.com/${repo,,}/issues/"* ]] ||
+            fail "$name is not in $repo. Nothing was done." 2
+    done
+    [[ "$1" != http* ]] || story="$1"
+    parent="$(issue_number "$2")"
+    name="$(gh issue view "$parent" --json title --jq .title)" ||
+        fail "there is no feature #$parent in $repo, or it cannot be read. Nothing was done." 3
+    [[ "$name" == PRD:* ]] || fail "#$parent is not a feature: its title does not start with PRD:. Nothing was done." 2
+    issue="$(gh issue view "$story" --json body --jq .)"
+    line='(?<head>(^|\n)## Parent[ \t\r]*\n\s*#)[0-9]+'
+    ! jq -e --arg line "$line" '.body // "" | test("(^|\n)## Parent[ \t\r]*(\n|$)") and (test($line) | not)' \
+        <<< "$issue" > /dev/null ||
+        fail "the section Parent of story $1 names no PRD by its number: change it by hand. Nothing was done." 3
+    jq -j --arg n "$parent" --arg line "$line" '.body // ""
+        | if test($line) then sub($line; .head + $n) else "## Parent\n\n#\($n)\n\n" + . end' <<< "$issue" |
+        gh issue edit "$story" --body-file - > /dev/null
+}
+
 github_stories() {
     local parent all prs others="[]" number state
     parent="$(issue_number "$feature")"
@@ -530,6 +558,15 @@ gitea_story_create() {
         post POST "repos/$plan/issues/$number/dependencies" \
             "$(jq -n --arg plan "$plan" --argjson n "$blocker" '($plan / "/") as [$o, $r] | {owner: $o, repo: $r, index: $n}')" > /dev/null
     done
+}
+
+gitea_story_feature() { # <story ref> <feature ref>
+    local number milestone
+    number="$(issue_number "$1")"
+    milestone="$(milestone_number "$2")"
+    gt api "repos/$plan/milestones/$milestone" > /dev/null ||
+        fail "there is no feature F$milestone in $plan, or it cannot be read. Nothing was done." 3
+    post PATCH "repos/$plan/issues/$number" "{\"milestone\":$milestone}" > /dev/null
 }
 
 gitea_story_view() {
@@ -1497,6 +1534,10 @@ case "$service $command" in
         "${service}_story_create"
         ;;
     "gitea story view") gitea_story_view "$1" ;;
+    *" story feature")
+        [[ $# -eq 2 ]] || usage
+        "${service}_story_feature" "$@"
+        ;;
     # GitHub has no board: an open pull request shows who works on a story
     "github story start" | "github story move" | "github pr merged") ;;
     "gitea story start") gitea_story_start "$1" ;;
