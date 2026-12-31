@@ -74,6 +74,15 @@ refused() { # <words of the reason> <story> <feature>: and nothing was changed
 reset_story
 check_criterion "a feature that the plan has not is refused, and the story stays" \
     'refused "there is no feature F9" 7 F9'
+# as an unknown feature: in our words, with exit 3, and nothing changed
+unknown_story() { # <words of the reason> <story> <feature>
+    local status=0
+    work story feature "$2" "$3" || status=$?
+    [ "$status" -eq 3 ] && grep -qx "skali-work: $1 Nothing was done." "$WORK/notes" && [ ! -s "$WORK/changes" ]
+}
+reset_story
+check_criterion "a story that the plan has not is refused like an unknown feature" \
+    'unknown_story "there is no story #99 in club/plan, or it cannot be read." 99 F4'
 
 # --- GitHub ---
 # the PRDs are #10 and #12, and the story is #11
@@ -129,6 +138,11 @@ check_criterion "a story without a PRD gets the section that names it" \
 issue "$old"
 check_criterion "on GitHub an issue that is not there is refused as a feature" 'refused "there is no feature #99" 11 99'
 echo '{"title": "Search", "body": "A story."}' > "$WORK/issue-13.json"
+issue "$old"
+check_criterion "on GitHub an unknown story is refused like an unknown feature" \
+    'unknown_story "there is no story #99 in club/app, or it cannot be read." 99 12'
+check_criterion "and given as its URL" \
+    'unknown_story "there is no story #99 in club/app, or it cannot be read." https://github.com/club/app/issues/99 12'
 check_criterion "and F<n>, which GitHub does not have" 'refused "not a feature: F12" 11 F12'
 check_criterion "and one that is no PRD" 'refused "#13 is not a feature" 11 13'
 check_criterion "and a feature or a story of another repo" \
