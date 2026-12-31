@@ -400,9 +400,15 @@ with the `main` of today: `git merge-tree --write-tree` merges in memory, on
 refs of its own, and `conflicts` is `no`, `yes` or `unknown`. `checked_main`
 says which commit of `main` the check ran with. The probe needs git 2.38 or
 later and a clone of the pull request's repo: elsewhere the answer is
-`unknown`, and `pr ready` says to run it in such a clone. A check need not have
-run on exactly what `main` becomes, so two drafts that each pass can still
-clash after both are merged.
+`unknown`, and `pr ready` says to run it in such a clone.
+
+Drafts are checked and marked ready in parallel, and checks are per repo:
+nothing in one repo waits on another. A check need not have run on exactly what
+`main` becomes, so drafts marked ready in a batch can still clash, and that risk
+is accepted. Gitea's merge button catches textual conflicts, and `main`'s own
+check after each merge and GitHub CI at sync catch semantic breakage. When a
+worker reports `main`'s check failing, as "blocked", a fix or a revert comes
+before more drafts of that repo are marked ready.
 
 `skali-work check main` checks `main` itself, in a clone of the repo: it runs
 the same two recipes on the newest commit of `main` and writes the result on

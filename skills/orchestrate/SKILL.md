@@ -234,9 +234,23 @@ the first is not true. Never go around that.
 
 On Gitea there is no CI: the worker runs `skali-work pr check <url>`, which
 lints and tests the pull request together with the latest `main`. When
-`checks` is `none` or `outdated`, ask the worker to run it, also after
-another merge. Do one draft at a time: check it, mark it ready, and have it
-merged before the next one is checked, or that check is outdated again.
+`checks` is `none`, ask the worker to run it. A check that passed stays
+passed when other pull requests are merged: do not ask for a new one then.
+
+Drafts can be checked and marked ready in parallel, and a merge does not make
+the check of another draft outdated. Checks are per repo: nothing in one repo
+waits on another. The old rule, to take one draft after the other, was in
+practice applied across all repos.
+
+Run `skali-work pr ready` in a clone of the pull request's repo: only there can
+git tell whether it conflicts with `main`, and elsewhere the command refuses.
+
+When a worker reports the check of `main` failing, as "blocked", a fix or a
+revert comes before more drafts of that repo are marked ready.
+
+Drafts marked ready in a batch can still clash, and that risk is accepted.
+Gitea's merge button catches textual conflicts. `main`'s own check after each
+merge (`skali-work check main`) and GitHub CI at sync catch semantic breakage.
 
 `skali-work pr ready` also asks the maintainer for a review, since a pull
 request of the agents' account is not in their own list. When it says that
