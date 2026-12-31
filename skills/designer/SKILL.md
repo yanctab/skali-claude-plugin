@@ -26,6 +26,11 @@ in this session, run `skali-work question answer <story URL> Q<n>
 --body-file <file>` with their own words. When it was answered elsewhere,
 `skali-work question view <id>` shows the answer.
 
+After `question add`, send the id in one line to a session with "questions"
+in its ListAgents name, if one is running. When none is running, write to the
+orchestrating session as today. The report of step 6 still goes to the
+orchestrating session.
+
 The developer follows this session in a shell of their own. Say in a line or
 two when you start something, when it is done, and what you wait for.
 

@@ -106,7 +106,9 @@ check` passed), there are no conflicts and no question is open, and only then te
 test before the merge. A story with the line `Design: needed` it sends to a
 designer first, and no worker takes it before you have chosen. When it is told
 that a question is answered, it wakes the session that holds the pull request
-or story once no question is left open there. It never implements or merges.
+or story once no question is left open there. When questions are open and no
+questions session runs, it tells you how to start one. It never implements or
+merges.
 
 It keeps a record of what each session works on, so that a restart does not
 lose it: `skali-work session set` writes what one works on now and what comes
@@ -219,8 +221,10 @@ claude --name Skali-designer "/skali:designer"
 **`/skali:questions [session]`** makes a session the questions session, where
 you answer the open questions, so that the sessions that plan and build are not
 interrupted. It reads `skali-work question list` when it starts and whenever
-you come back to it. When another session tells it that there is a new question,
-it shows only a count with the ids. Say "next" to get one question, with its
+you come back to it. A worker, a designer or the orchestrating session that adds
+a question sends it the id, when a session with "questions" in its name is
+running; else the orchestrating session hears of it as before. It then shows
+only a count with the ids. Say "next" to get one question, with its
 options and the recommendation, and answer in a word or in your own words. It
 explains from the pull request, the story, the diff and the code when you ask,
 and never answers for you. It records each answer at once, in your words, and
