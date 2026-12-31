@@ -392,8 +392,17 @@ combines the pull request with the latest `main` in a folder of its own, runs
 `just lint` and `just test` there, and writes the result on the commit, where
 you see it in the pull request. So both recipes must work in a fresh checkout
 of the repo. A draft can only be marked ready when that check passed on its
-newest commit with the `main` of that moment; after another merge it has to
-run again.
+newest commit and it still merges cleanly with `main`.
+
+A passed check stays valid after other pull requests are merged, so it need not
+run again. Instead, `skali-work pr view` and `pr ready` probe for conflicts
+with the `main` of today: `git merge-tree --write-tree` merges in memory, on
+refs of its own, and `conflicts` is `no`, `yes` or `unknown`. `checked_main`
+says which commit of `main` the check ran with. The probe needs git 2.38 or
+later and a clone of the pull request's repo: elsewhere the answer is
+`unknown`, and `pr ready` says to run it in such a clone. A check need not have
+run on exactly what `main` becomes, so two drafts that each pass can still
+clash after both are merged.
 
 Sessions wait without asking again and again. For a merge on GitHub,
 `skali-wait-for-merge` listens for GitHub's event; where that is not possible
@@ -771,7 +780,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 ## Working on the plugin
 
 ```
-just setup    install jq, just, gh and the claude CLI if missing
+just setup    check git (2.38 or later), install jq, just, gh and the claude CLI if missing
 just lint     validate the JSON manifests and the shell scripts
 just test     run every tests/test-*.sh
 just test-gitea   one round on a Gitea of its own (needs ../skali-factory and Docker)

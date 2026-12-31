@@ -50,6 +50,7 @@ service() { echo "{\"service\": \"$1\"}" > "$WORK/repo/.skali.json"; }
 work() {
     : > "$WORK/calls"
     (cd "$WORK/repo" && env -u GITEA_CLI_CONFIG_DIR WORK="$WORK" HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home/.config" \
+        GIT_ALLOW_PROTOCOL=file \
         PATH="$WORK/bin:$PATH" REFUSE_REVIEWER="${REFUSE_REVIEWER:-}" "$ROOT/bin/skali-work" "$@" 2> "$WORK/notes")
 }
 maintainer() { echo "$1" > "$WORK/home/.config/skali-agents/maintainer"; }
@@ -219,6 +220,8 @@ green='{"status": "COMPLETED", "conclusion": "SUCCESS"}'
 check_view() { work pr view "$url" | jq -r '"\(.checks) \(.conflicts)"'; }
 pull MERGEABLE "[$green, {\"state\": \"SUCCESS\"}]"
 check_criterion "green CI and no conflicts are seen" '[ "$(check_view)" = "passed no" ]'
+check_criterion "pr view on GitHub has the fields it had before, and no more" \
+    '[ "$(work pr view "$url" | jq -c .)" = "{\"url\":\"u\",\"title\":\"t\",\"author\":\"bot\",\"state\":\"OPEN\",\"draft\":true,\"commit\":\"abc\",\"checks\":\"passed\",\"conflicts\":\"no\",\"body\":\"b\"}" ]'
 check_criterion "it is then marked ready, and the maintainer is asked" \
     'work pr ready "$url" && grep -qx "pr ready $url" "$WORK/calls" && grep -qx "pr edit $url --add-reviewer mans" "$WORK/calls"'
 not_ready() { # <words of the reason>
@@ -411,7 +414,6 @@ check_criterion "feature list counts them on such a board" \
     'work feature list > "$WORK/out" && grep -q "| Big feature | 3 | 0 | 0 | 0 | 3 |$" "$WORK/out"'
 answer repos/club/app/pulls/30 '{title: "t", body: "b", html_url: "u30", state: "open", merged: false, draft: false,
     user: {login: "bot"}, head: {sha: "abc"}, base: {repo: {full_name: "club/app"}}}'
-answer repos/club/app/branches/main '{commit: {id: "def"}}'
 answer repos/club/app/statuses/abc '[range(1; 201) | {id: ., context: "just lint and test", status: "success",
     description: "passed with main def", creator: {login: "bot", description: ("x" * 1000)}}]'
 check_criterion "pr view reads a commit whose statuses are too long for an argument" \

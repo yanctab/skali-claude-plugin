@@ -27,7 +27,6 @@ case "$2" in
     "repos/issues/search?type=pulls&state=open&owner=club&"*) answer search "$2" ;;
     repos/club/*/pulls/*) answer "pull-$repo-$number" "$2" ;;
     repos/club/*/statuses/*) cat "$WORK/gitea/statuses-$number.json" 2> /dev/null || echo '[[]]' ;;
-    repos/club/*/branches/main) echo main1 ;;
     *) exit 2 ;;
 esac
 FAKE
@@ -35,6 +34,8 @@ chmod +x "$WORK/bin/gt"
 
 git init -q "$WORK/repo"
 git -C "$WORK/repo" remote add origin http://gitea.test/club/app.git
+# "pr view" fetches from the origin, which is not there: stop git at once
+export GIT_ALLOW_PROTOCOL=file
 echo '{"service": "gitea"}' > "$WORK/repo/.skali.json"
 queue() {
     (cd "$WORK/repo" && env WORK="$WORK" GITEA_CLI_CONFIG_DIR="$WORK/gt-config" \
@@ -73,7 +74,7 @@ expected='| Repo | Pull request | State | Check |
 |---|---|---|---|
 | app | [#15](http://gitea.test/club/app/pulls/15) | ready | passed |
 | app | [#9](http://gitea.test/club/app/pulls/9) | draft | failed |
-| app | [#12](http://gitea.test/club/app/pulls/12) | draft | outdated |
+| app | [#12](http://gitea.test/club/app/pulls/12) | draft | passed |
 | web | [#3](http://gitea.test/club/web/pulls/3) | draft | none |'
 check_criterion "the queue is one table, by repo: the ready ones, then the drafts, oldest first, with their check" \
     '[ "$table" = "$expected" ]'
