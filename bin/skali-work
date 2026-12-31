@@ -148,7 +148,8 @@
 # it, for each change: the last one is in force.
 # A blank line after the question ends it, and text in a code block is not read.
 # "question list" reads every open issue and pull request of the organisation,
-# and names each open question <repo>#<number>-Q<n>.
+# names each open question <repo>#<number>-Q<n>, and prints its context,
+# options, recommendation and question.
 #
 # Only Gitea has a board: "story pass" and "story fail" are refused on GitHub,
 # where a slice closes with its merge.
@@ -1294,7 +1295,7 @@ question_list() {
         [sort_by(.repo, .number)[] | . as $of | .body | parse | .lines as $lines
             | .questions | sort_by(.n)[] | select(.answered | not) | fields($lines) as $f
             | "\($of.repo)#\($of.number) Q\(.n): \(.summary)\n\($of | about)"
-              + ([("Context", "Question") as $k | select($f[$k]) | "\n\($k): \($f[$k])"] | add // "")]
+              + ([("Context", "Options", "Recommended", "Question") as $k | select($f[$k]) | "\n\($k): \($f[$k])"] | add // "")]
         | if . == [] then "No open questions." else join("\n\n") end' <<< "$work"
 }
 
