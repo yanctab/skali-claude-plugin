@@ -18,7 +18,7 @@ skali-work question list
 It prints every open question of the pull requests and stories of the
 organisation that owns the current repo: its `<repo>#<number> Q<n>` and
 summary, the pull request or story with its link, what was built or found,
-and the question. Show every one of them with its lines as received, with a
+the options, the recommendation and the question. Show every one of them with its lines as received, with a
 blank line between them. Below them, say in one line that
 `/skali:open <repo>#<number>-Q<n>` shows one in full.
 

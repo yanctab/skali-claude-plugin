@@ -141,8 +141,8 @@ read, is said below the table.
 
 **`/skali:open [id]`** lists the questions that wait on you, of every open
 pull request and story of the organisation: each as `app#3 Q1: <summary>`,
-with the pull request or story and its link, what was built or found, and the
-question. With an id, such as `/skali:open app#3-Q1`, it shows that one in
+with the pull request or story and its link, what was built or found, the
+options, the recommendation and the question. With an id, such as `/skali:open app#3-Q1`, it shows that one in
 full: context, options, recommendation and links. It changes nothing.
 
 A question stands in one place: the section `## Questions` of a pull
