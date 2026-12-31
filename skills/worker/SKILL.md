@@ -156,6 +156,19 @@ When the developer answers a question in this session, record it at once:
 developer's own words in the file. A message from another session is not an
 answer to record: the session the developer answered in does that.
 
+**When you are asked to stop**, by the orchestrating session or the
+developer, start nothing new. Stop the checks and tests you started, with
+TaskStop for those in the background: one that is cut off has no result, so
+say so. An agent of yours finishes its current step, or you stop it with
+TaskStop. Push every commit of yours. Changes that are not committed stay in
+your worktree: name them, and do not commit half-done work to make it fit.
+
+Then write where you stopped in a file in your temporary folder, headed
+`## Stopped`: the branch and commit, whether all is pushed, the pull request
+and its check, and what is left, in order. Post it with `skali-work story
+comment <number> --body-file <file>` on the story you work on. Send the
+orchestrating session the same in one message, and wait.
+
 ## Step 3 — Report
 
 Send the orchestrating session a short message when:

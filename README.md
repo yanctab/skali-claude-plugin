@@ -121,6 +121,14 @@ Gitea or GitHub, and a story or pull request that does not exist. The record is 
 GitHub or Gitea: all agents use one account there, so it cannot tell the
 sessions apart.
 
+To stop for the day or to restart the sessions, ask it to wind them down. It
+sends every session one stop message, and gives out no new work. Each one stops
+at a safe point and pushes its commits. A worker writes where it stopped on
+its story, in a comment headed `## Stopped`. The orchestrating session records
+each reply, and tells you when all have replied. Then you close them; in the
+skali desk, with `skali-desk --stop`. After the restart it reads those comments
+and sends each session the same work again.
+
 **`/skali:list-sessions`** shows that record as one table: Session, PRD, Now, State and Next.
 A session with several pieces of current work has one row for each piece of work,
 with its name repeated and what comes next on the first row only.

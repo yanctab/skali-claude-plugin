@@ -54,6 +54,8 @@ check_criterion "a story that was not tested in full stays in To test" \
 check_criterion "a report names the commit" "says 'what was tested, the commit, and the verdict'"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:tester [pull request]\` |' README.md"
 
+check_criterion "it stops at a safe point when it is asked to stop" \
+    "says '**When you are asked to stop**' && says 'the stories you have not passed or failed yet stay in \"To test\"'"
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All tester tests passed."

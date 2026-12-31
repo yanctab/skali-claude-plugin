@@ -115,6 +115,16 @@ for f in $SKILL $COMMAND; do
     check_criterion "$f may see and message the sessions" \
         "grep '^allowed-tools:' $f | grep -q 'ListAgents, SendMessage'"
 done
+check_criterion "it winds the sessions down when the developer asks" \
+    "says '## Winding down' && says 'When the developer wants to stop for the day or to restart the sessions'"
+check_criterion "it sends each session one stop message and starts nothing new" \
+    "says 'send each session one message: stop.' && says 'Give out no new work while you wind down.'"
+check_criterion "it records each reply" \
+    "says 'record it with \`skali-work session set\`, so that the record holds where each one stopped'"
+check_criterion "it says when the desk can be closed, and not before" \
+    "says 'run \`skali-desk --stop\`' && says 'Never close a session yourself.'"
+check_criterion "after a restart it reads where the sessions stopped" \
+    "says 'the comment headed \`## Stopped\`'"
 readme() { tr -s '\n ' ' ' < README.md | grep -qF -- "$1"; }
 check_criterion "the README describes the same check flow" \
     "readme 'Drafts are checked and marked ready in parallel, and checks are per repo' &&
