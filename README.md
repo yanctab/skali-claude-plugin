@@ -104,7 +104,9 @@ you informed of what each one works on and what waits for you. It marks a
 worker's pull request ready when CI is green (on Gitea: when `skali-work pr
 check` passed), there are no conflicts and no question is open, and only then tells you to merge it. It shows the status with `/skali:status`. Testers do not
 test before the merge. A story with the line `Design: needed` it sends to a
-designer first, and no worker takes it before you have chosen. It never
+designer first, and no worker takes it before you have chosen. When you answer
+a question with `/skali:answer`, it wakes the session that holds the pull
+request or story once no question is left open there. It never
 implements or merges.
 
 It keeps a record of what each session works on, so that a restart does not
@@ -160,8 +162,23 @@ in records it with `skali-work question answer <url> Q1 --body-file <f>`: the
 heading becomes `### Q1 (answered): …`, a line `Answer:` follows the
 question, and it is no longer listed. Both write only the text, so a title and
 a draft stay, and both refuse an address on another host. A blank line after
-the question ends it, and text in a code block is not read. `skali-work
+the question ends it, and text in a code block is not read. With
+`--change`, `question answer` changes an answer: the line `Answer:` stays, a
+line `Changed: <date>: <the new answer>` is added under it, and the last such
+line is in force. `skali-work
 question list` and `question view <id>` are what the skill runs.
+
+**`/skali:answer <id> <answer>`** records your answer to an open question, such
+as `/skali:answer app#3-Q1 keep them`. The id may also be written
+`app#3 Q1` or `app:#3:Q1`.
+For a question that is answered already it changes the answer, and the message
+says from what.
+It records the answer and sends the session named `orchestrator` one short
+message with the question, the answer and how many questions of that pull
+request or story are still open. It messages no other session. When no
+`orchestrator` session is running, the answer is recorded all the same, and you
+are told. So that it is reached, start that session with `claude --name
+orchestrator`.
 
 **`/skali:list-queue`** shows the check queue as one table: `skali-work
 queue list` gives the open pull requests of the organisation by repo, in the
@@ -728,6 +745,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |
 | `/skali:list-queue` | Show the open pull requests in the order they get their check, with its state, as one table |
 | `/skali:open [id]` | List the questions that wait on you, with what each is about, or show one in full |
+| `/skali:answer <id> <answer>` | Record your answer to an open question and tell the orchestrating session |
 | `/skali:status` | Show the PRDs, your sessions and the check queue, as tables |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
