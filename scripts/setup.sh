@@ -6,6 +6,13 @@ apt_install() {
     sudo apt-get install -y "$@"
 }
 
+command -v git > /dev/null 2>&1 || apt_install git
+# skali-work finds conflicts with "git merge-tree --write-tree"
+git_version="$(git --version | awk '{print $3}')"
+if [[ "$(printf '2.38\n%s\n' "$git_version" | sort -V | head -n 1)" != 2.38 ]]; then
+    echo "setup: git $git_version is too old: 2.38 or later is needed. Upgrade git and run just setup again." >&2
+    exit 1
+fi
 command -v jq > /dev/null 2>&1 || apt_install jq
 command -v gh > /dev/null 2>&1 || apt_install gh
 

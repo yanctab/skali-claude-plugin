@@ -232,7 +232,7 @@ push() {
 }
 recipes=$'lint:\n    @true\ntest:\n    @echo "the tests ran" && test ! -e fault && test -e search.md'
 expect "the pull requests of the project are listed" "$draft	draft	WIP: feat: draft" "$(work pr list)"
-expect "a draft without a check" "true none unknown" "$(view "$draft" '"\(.draft) \(.checks) \(.conflicts)"')"
+expect "a draft without a check" "true none no" "$(view "$draft" '"\(.draft) \(.checks) \(.conflicts)"')"
 expect "it cannot be marked ready" "refused true" "$(result work pr ready "$draft") $(view "$draft" .draft)"
 
 echo "$recipes" > justfile
@@ -272,8 +272,8 @@ for _ in $(seq 20); do
 done
 agent_api POST "/repos/club/app/pulls/${draft##*/}/merge" '{"Do":"squash"}' > /dev/null
 expect "it is merged" MERGED "$(work pr state "$draft")"
-expect "a check from before the last merge is outdated" "outdated refused" \
-    "$(view "$late" .checks) $(result work pr ready "$late")"
+expect "a check from before the last merge is passed, and accepted without a conflict" "passed no done" \
+    "$(view "$late" '"\(.checks) \(.conflicts)"') $(result work pr ready "$late")"
 expect "the check finds a conflict with main" "refused failed yes" \
     "$(result work pr check "$other") $(view "$other" '"\(.checks) \(.conflicts)"')"
 

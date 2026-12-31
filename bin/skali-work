@@ -102,9 +102,15 @@
 # on GitHub can only be images and videos, and gh needs its --attach.
 #
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
-#   checks      passed, failed, running, none, or outdated: main has changed since
-#   conflicts   yes, no or unknown
-# "pr ready" is refused unless the checks passed and there are no conflicts.
+# and on Gitea also checked_main, the commit of main that the check ran with,
+# or null without a check.
+#   checks      passed, failed, running or none. On Gitea a check that passed
+#               stays passed when main changes
+#   conflicts   yes, no or unknown. On Gitea git is asked whether it merges
+#               cleanly with the main of today, which needs git 2.38 or later;
+#               unknown also outside a clone of the pull request's repo
+# "pr ready" is refused unless the checks passed and there are no conflicts, on
+# Gitea also outside a clone of the pull request's repo.
 # On GitHub the checks are its CI. On Gitea they are "pr check", which writes
 # its result on the commit; it runs in a clone of the pull request's repo.
 #
@@ -720,24 +726,44 @@ gitea_pr_edit() { # <url>
 # The name of the check that "pr check" writes on a commit. Its description
 # ends with the commit of main that it was tested with.
 check_name="just lint and test"
-gitea_pr_view() { # <url>
-    local pull repo_of statuses main
+
+# Prints whether a pull request's commit conflicts with the main of today:
+# "no", "yes", or "unknown" when git cannot tell, also outside a clone of its
+# repo. It fetches into refs of its own, which no other fetch writes, and
+# merges in memory (git 2.38 or later).
+conflict_probe() { # <repo of the pull request> <its number> <its commit>
+    local refs="refs/skali-probe/$BASHPID" answer=unknown code=0
+    # not from stdin: ssh would eat the list that "queue list" reads
+    if [[ "$1" == "$repo" ]] && GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-write-fetch-head --no-tags --no-recurse-submodules \
+        origin "+refs/heads/main:$refs/main" "+refs/pull/$2/head:$refs/pull" < /dev/null > /dev/null; then
+        # merge-tree exits 1 for a commit that is not there, too
+        if git cat-file -e "$3^{commit}"; then
+            git merge-tree --write-tree "$refs/main" "$3" > /dev/null || code=$?
+            case $code in 0) answer=no ;; 1) answer=yes ;; esac
+        fi
+        git update-ref -d "$refs/main"
+        git update-ref -d "$refs/pull"
+    fi
+    echo "$answer"
+}
+gitea_pr_view() { # <url> [checks]: "checks" leaves conflicts unknown and fetches nothing
+    local pull repo_of statuses conflicts
     pull="$(gitea_pull "$1")"
     repo_of="$(jq -r .base.repo.full_name <<< "$pull")"
     statuses="$(pages "repos/$repo_of/statuses/$(jq -r .head.sha <<< "$pull")")"
-    main="$(gt api "repos/$repo_of/branches/main" --jq .commit.id)"
+    conflicts=unknown
+    [[ "${2:-}" == checks ]] || conflicts="$(conflict_probe "$repo_of" "${1##*/}" "$(jq -r .head.sha <<< "$pull")")"
     # the statuses as a file: each comes with its creator, and there can be many
-    jq --slurpfile statuses <(echo "$statuses") --arg main "$main" --arg name "$check_name" '
+    jq --slurpfile statuses <(echo "$statuses") --arg name "$check_name" --arg conflicts "$conflicts" '
         ($statuses[0] | map(select(.context == $name)) | max_by(.id)) as $check
         | (if $check == null then "none" elif $check.status == "pending" then "running"
-            elif $check.status != "success" then "failed"
-            elif ($check.description | endswith($main)) then "passed" else "outdated" end) as $checks
+            elif $check.status != "success" then "failed" else "passed" end) as $checks
         | {url: .html_url, title, author: .user.login,
            state: (if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end),
            draft, commit: .head.sha, checks: $checks,
-           # Gitea calls each draft not mergeable, so only the check can tell
-           conflicts: (if $checks == "passed" then "no"
-               elif $checks == "failed" and ($check.description | startswith("conflicts")) then "yes" else "unknown" end),
+           checked_main: ([($check.description // "") | capture(" with main (?<commit>[^ ]+)$").commit][0]),
+           # Gitea calls each draft not mergeable, so git is asked
+           conflicts: $conflicts,
            body}' <<< "$pull"
 }
 
@@ -885,7 +911,15 @@ gitea_story_fail() {
 }
 
 pr_ready() { # <url>
-    local view reason
+    local view reason of
+    if [[ "$service" == gitea ]]; then
+        # only a clone of the pull request's repo can tell whether it conflicts
+        of="$(gitea_pull_path "$1")" || exit
+        of="${of#repos/}"
+        of="${of%/pulls/*}"
+        [[ "$of" == "$repo" ]] ||
+            fail "not marked ready: this folder is a clone of $repo; run it in a clone of $of, the pull request's repo" 3
+    fi
     view="$("${service}_pr_view" "$1")"
     reason="$(jq -r '
         if .state != "OPEN" then "it is not open"
@@ -1371,7 +1405,7 @@ pull_state() { # <view JSON>
 gitea_state() { # <address of a story or a pull request>
     local view issue pr pulls place plan number
     if [[ "$1" =~ /pulls/[0-9]+$ ]]; then
-        view="$(gitea_pr_view "$1")"
+        view="$(gitea_pr_view "$1" checks)"
         # the story of a merged one is what is tested
         if [[ "$(jq -r .state <<< "$view")" == MERGED &&
             "$(jq -r '.body // "" | gsub("\r"; "")' <<< "$view")" =~ $for_line ]]; then
@@ -1392,7 +1426,7 @@ gitea_state() { # <address of a story or a pull request>
     pulls="$(pulls_of "$number")"
     pr="$(jq -r '[.[] | select(.state == "OPEN" and (.draft | not)) | .url][0] // empty' <<< "$pulls")"
     if [[ -n "$pr" ]]; then
-        view="$(gitea_pr_view "$pr")"
+        view="$(gitea_pr_view "$pr" checks)"
         pull_state "$view"
         return
     fi
