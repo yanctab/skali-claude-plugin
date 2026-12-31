@@ -47,6 +47,7 @@
 #   skali-work session set <name> <story or PR>... [--next <story>...]
 #                                              records what a session works on
 #   skali-work session free <name>             clears it
+#   skali-work check main                      lint and test main's newest commit
 #   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests and their checks, as a table
 #   skali-work question list                   the open questions to the developer
@@ -780,34 +781,25 @@ end_check() { # also when it is stopped half-way
     git update-ref -d refs/skali-check/main || true
     git update-ref -d refs/skali-check/pull || true
 }
-gitea_pr_check() { # <url>
-    local pull step log
-    pull="$(gitea_pull "$1")"
-    [[ "$(jq -r .base.repo.full_name <<< "$pull")" == "$repo" ]] ||
-        fail "this folder is a clone of $repo; run the check in a clone of the pull request's repo" 2
-    [[ "$(jq -r .state <<< "$pull")" == open ]] || fail "$1 is not open"
+# What "pr check" and "check main" share. start_check, then check_commit is
+# set, then open_check, then run_check.
+start_check() { # [<refspec>...]: takes the lock, fetches main and them
     # one at a time: tests can share ports and databases
     exec 9> "$(git rev-parse --git-common-dir)/skali-check.lock"
     flock 9
     check_folder="" check_running=""
     trap end_check EXIT
     # refs of its own, not FETCH_HEAD: any other fetch in this folder writes that
-    git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" \
-        "+refs/pull/${1##*/}/head:refs/skali-check/pull"
+    git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" "$@"
     check_main="$(git rev-parse refs/skali-check/main)"
-    check_commit="$(git rev-parse refs/skali-check/pull)"
-    # a pass would say that main was tested, without the pull request's work
-    [[ "$check_main" != "$check_commit" ]] ||
-        fail "main and the commit of $1 are both $check_main: nothing was checked"
+}
+open_check() { # "pending" on the commit, and main in a folder of its own
     check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
-    if ! git -C "$check_folder/repo" merge --quiet --squash "$check_commit" > "$check_folder/log" 2>&1; then
-        write_check failure conflicts
-        check_running=""
-        cat "$check_folder/log" >&2
-        fail "$1 conflicts with main $check_main"
-    fi
+}
+run_check() { # <what is checked>: lint and test what is in the folder
+    local step log
     [[ ! -f "$check_folder/repo/.gitmodules" ]] ||
         git -C "$check_folder/repo" submodule --quiet update --init --recursive
     for step in lint test; do
@@ -819,12 +811,39 @@ gitea_pr_check() { # <url>
             write_check failure "failed in just $step"
             check_running=""
             tail -n 40 "$log" >&2
-            fail "just $step failed on $check_commit with main $check_main. All output: $log"
+            fail "just $step failed on $1. All output: $log"
         fi
     done
     write_check success passed
     check_running=""
+}
+gitea_pr_check() { # <url>
+    local pull
+    pull="$(gitea_pull "$1")"
+    [[ "$(jq -r .base.repo.full_name <<< "$pull")" == "$repo" ]] ||
+        fail "this folder is a clone of $repo; run the check in a clone of the pull request's repo" 2
+    [[ "$(jq -r .state <<< "$pull")" == open ]] || fail "$1 is not open"
+    start_check "+refs/pull/${1##*/}/head:refs/skali-check/pull"
+    check_commit="$(git rev-parse refs/skali-check/pull)"
+    # a pass would say that main was tested, without the pull request's work
+    [[ "$check_main" != "$check_commit" ]] ||
+        fail "main and the commit of $1 are both $check_main: nothing was checked"
+    open_check
+    if ! git -C "$check_folder/repo" merge --quiet --squash "$check_commit" > "$check_folder/log" 2>&1; then
+        write_check failure conflicts
+        check_running=""
+        cat "$check_folder/log" >&2
+        fail "$1 conflicts with main $check_main"
+    fi
+    run_check "$check_commit with main $check_main"
     echo "passed: $1, commit $check_commit with main $check_main"
+}
+gitea_check_main() {
+    start_check
+    check_commit="$check_main"
+    open_check
+    run_check "main of $repo, commit $check_commit"
+    echo "passed: main of $repo, commit $check_commit"
 }
 
 gitea_pr_merged() {
@@ -1625,13 +1644,15 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create" | *" list") ;;
+    where | *" create" | *" list" | "check main") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
 case "$service $command" in
     "github where") echo "github $repo" ;;
     "gitea where") echo "gitea $repo, features and stories in $plan" ;;
+    "github check main") fail "on GitHub its CI checks main" 2 ;;
+    "gitea check main") gitea_check_main ;;
 
     "github kind")
         gh issue view "$1" --json title --jq '(if .title | startswith("PRD:") then "feature" else "story" end) + "\t" + .title'
