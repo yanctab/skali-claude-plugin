@@ -993,6 +993,8 @@ pr_comment() { # <url> [--body-file <f>] --attach <file>...
     local url="${1%/}"
     check_pull "$1" "Nothing was done."
     shift
+    [[ " $* " == *" --attach "* ]] ||
+        fail "pr comment needs at least one --attach <file>; for a comment without files, write it on the story: skali-work story comment <ref> --body-file <f>. Nothing was done." 2
     read_comment "$@"
     [[ ${#comment_files[@]} -gt 0 ]] || usage
     post_comment pr "$url"
