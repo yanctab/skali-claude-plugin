@@ -80,18 +80,26 @@ or other files, add them with `skali-work pr comment <url> --attach
 them; on GitHub these can only be images and videos.
 
 **On Gitea there is no CI, so you run the check.** `skali-work where` says
-where the repo is. When a draft is open, and after each push to it, run
+where the repo is. When your draft is finished, and after each push to it, run
 `skali-work pr check <url>` with `run_in_background`, in your own checkout.
-It combines the pull request with the latest `main` in a folder of its own,
-runs `just lint` and `just test` there, and writes the result on the
-commit. Fix what fails, push, and run it again. Run it again too when the
-orchestrating session says that `main` has changed. This check is what
-"CI" means below. Never write such a result in another way.
+Do not wait for a check turn. It combines the pull request with the latest
+`main` in a folder of its own, runs `just lint` and `just test` there, and
+writes the result on the commit. The check lock only queues checks in the same
+clone. Fix what fails, push, and run it again. This check is what "CI" means
+below. Never write such a result in another way.
 
 **Wait without asking again and again.** For a merge, use
 `skali-wait-for-merge <url>`, and for CI on GitHub `gh pr checks <url>
 --watch --interval 60`, each once and with `run_in_background`: you are
 woken when it ends. Never write a loop or `sleep` of your own.
+
+**After a merge on Gitea, check `main`.** When `skali-wait-for-merge` says
+that your pull request on Gitea is merged, run `skali-work check main` in that
+repo, in your own checkout and with `run_in_background`. It runs `just lint`
+and `just test` on the newest commit of `main` and writes the result on that
+commit. When it fails, send the orchestrating session "blocked", with the link
+to the commit: the pull request's URL with `/commit/<commit>` in place of
+`/pulls/<number>`.
 
 **A story that failed its test** comes back to you on Gitea with the
 tester's report as a comment. Run `skali:execute` with its number again, on
@@ -102,7 +110,8 @@ reason. Never write the command another way so that the hook misses it,
 also when you think that the hook is wrong.
 
 **When your pull request conflicts with `main`,** rebase your own branch on
-`origin/main`. Note the old commit first, check that nobody else has
+`origin/main`. Rebase only then: a draft that is only behind `main` goes
+straight to its check. Note the old commit first, check that nobody else has
 pushed to the branch, run the full `just test` and `just lint` again, and
 push with `--force-with-lease=<branch>:<old commit>`. Never force-push
 another branch.
@@ -150,6 +159,8 @@ Send the orchestrating session a short message when:
   developer has to answer
 - you have turned a pull request back into a draft, and why
 - CI has failed, or has passed on a new commit
+- the check of `main` has failed after your merge: "blocked", and the link to
+  the commit
 - a pull request is merged, and what you start next
 - you are stuck, or wait for an answer
 - your PRD has no slice left that you can start
