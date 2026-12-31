@@ -25,6 +25,16 @@ allows() {
         grep '^allowed-tools:' $COMMAND 2> /dev/null | grep -qF -- "$1"
 }
 
+# the start command: the prompt first, since --allowedTools takes every argument
+# after it, then one rule for each Bash entry of the skill's allowed-tools
+rules=$(grep '^allowed-tools:' $SKILL | grep -oE 'Bash\([^)]*\)' | sed "s/.*/'&'/" | tr '\n' ' ')
+start="claude --name Skali-questions \"/skali:questions\" --allowedTools ${rules% }"
+# whether a file gives exactly that command, which may be split with backslashes
+starts_with_rules() {
+    sed -e ':a' -e '/\\$/{N; s/ *\\\n */ /; ba' -e '}' "$1" |
+        sed 's/^ *//' | grep -qxF -- "$start"
+}
+
 # --- it starts and reads the list ---
 check_criterion "the command includes the skill and passes on the session's name" \
     "grep -qF '$SKILL' $COMMAND && grep -qF '\$ARGUMENTS' $COMMAND"
@@ -79,6 +89,8 @@ check_criterion "it reads the question before it records" \
     "says 'skali-work question view <repo>#<number>-Q<n>'"
 check_criterion "an answered question gets the new answer with --change" \
     "says 'skali-work question answer <url> Q<n> --body-file /dev/stdin --change'"
+check_criterion "a changed answer's text has no date, since the program writes it" \
+    "says 'The program writes the date on the \`Changed:\` line, so write no date in the text of a changed answer'"
 check_criterion "it reads the answer in force before it records the new one" \
     "says 'the answer in force is the last \`Changed:\` line, or else the \`Answer:\` line'"
 check_criterion "the message says that the answer changed, and from what" \
@@ -136,7 +148,8 @@ done
 
 # --- starting one, and answers given to the orchestrator ---
 check_criterion "the orchestrator tells how to start one when questions are open and none runs" \
-    "says 'When there are open questions and no session with \"questions\" in its name is running, tell the developer to start one: \`claude --name Skali-questions \"/skali:questions\"\`' $orchestrate"
+    "says 'When there are open questions and no session with \"questions\" in its name is running, tell the developer to start one' $orchestrate"
+check_criterion "with the skill's own rules and no other" "starts_with_rules $orchestrate"
 check_criterion "an answer given to the orchestrator is still recorded there" \
     "says 'When the developer answers one in this session, whoever asked it, record it with \`skali-work question answer' $orchestrate"
 
@@ -160,8 +173,10 @@ for f in $SKILL $COMMAND; do
 done
 
 # --- the README ---
-check_criterion "the README shows how to start one" \
-    "grep -qF 'claude --name Skali-questions \"/skali:questions\"' README.md"
+check_criterion "the README starts one with the skill's own rules and no other" \
+    "starts_with_rules README.md"
+check_criterion "the README says when it still asks for approval" \
+    "says 'typed into a session that is open already, or a session resumed without the flag, still asks for approval' README.md"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:questions [session]\` |' README.md"
 check_criterion "the README lists it among the skills that work on both services" \
     "says '\`designer\`, \`questions\` and \`review-pr\`' README.md"

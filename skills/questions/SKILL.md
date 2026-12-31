@@ -111,11 +111,13 @@ Keep the old columns. 2026-12-31, the developer: "A".
 ```
 
 For a question that is answered already, add `--change`, which keeps the
-`Answer:` line and adds a dated `Changed:` line under it:
+`Answer:` line and adds a dated `Changed:` line under it. The program writes
+the date on the `Changed:` line, so write no date in the text of a changed
+answer: only what the new option means and the developer's words quoted.
 
 ```
 skali-work question answer <url> Q<n> --body-file /dev/stdin --change <<'END'
-<the new answer>
+Drop the old columns. The developer: "b after all".
 END
 ```
 

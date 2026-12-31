@@ -243,8 +243,21 @@ An id can be written `app#3-Q1`, `app#3 Q1` or `app:#3:Q1`, and for a question
 that is answered already it changes the answer. It writes no files and files no
 issues.
 
+Start it with this command. A skill's own permissions end with your next
+message, so `--allowedTools` gives the skill's six `skali-work` commands for
+the whole session, and no other; anything else still asks as your permission
+mode says. `/skali:questions` typed into a session that is open already, or a
+session resumed without the flag, still asks for approval from your second
+message on.
+
 ```
-claude --name Skali-questions "/skali:questions"
+claude --name Skali-questions "/skali:questions" --allowedTools \
+  'Bash(skali-work question list)' \
+  'Bash(skali-work question view *)' \
+  'Bash(skali-work question answer *)' \
+  'Bash(skali-work pr view *)' \
+  'Bash(skali-work pr diff *)' \
+  'Bash(skali-work story view *)'
 ```
 
 **`/skali:tester [pull request]`** makes a session try finished work the way
