@@ -34,7 +34,7 @@ clean:
 install:
     @scripts/install.sh
 
-# install the tools needed to work on this plugin (jq, just, gh, claude)
+# install the tools needed to work on this plugin (git, jq, just, gh, claude)
 setup:
     @scripts/setup.sh
 

@@ -33,7 +33,6 @@ case "$2" in
     repos/club/plan/issues/*) answer "issue-${2##*/}" "$2" ;;
     repos/club/app/pulls/*) answer "pull-${2##*/}" "$2" ;;
     repos/club/app/statuses/*) cat "$WORK/gitea/statuses-${2##*/}.json" 2> /dev/null || echo '[[]]' ;;
-    repos/club/app/branches/main) echo main1 ;;
     *) exit 2 ;;
 esac
 FAKE
@@ -180,7 +179,7 @@ issue 1 open
 
 checked 30 main0
 table="$(work session list)"
-check_criterion "a check from before the last merge is not passed" '[ "$(state s3)" = "PR open" ]'
+check_criterion "a check from before the last merge is still passed" '[ "$(state s3)" = "check passed" ]'
 checked 30 main1
 
 # a draft is not in review: its story is still being worked on
@@ -193,7 +192,7 @@ check_criterion "a story with only a draft pull request is in progress, also whe
 cp "$gitea/timeline-3.json" "$WORK/first.json"
 pull_of 31 open false 3
 checked 31 main1
-checked 30 main0 # so that the draft's own state would show
+sed -i 's/"success"/"failure"/' "$gitea/statuses-head30.json" # so that the draft's own state would show
 jq -s '[[.[][][]]]' "$WORK/first.json" "$gitea/timeline-3.json" > "$WORK/both.json"
 cp "$WORK/both.json" "$gitea/timeline-3.json"
 table="$(work session list)"
