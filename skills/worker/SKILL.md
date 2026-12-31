@@ -145,6 +145,12 @@ the id, `<repo>#<number>-Q<n>`. In messages, name that id instead of telling
 the question again. Do not write the section by hand: `pr edit` keeps it when
 the new description has none.
 
+After `question add`, send the id in one line to a session with "questions"
+in its ListAgents name, if one is running: the developer answers there. When
+none is running, write to the orchestrating session as today. Do the same for
+an id that an agent of yours added and reported. The reports of step 3 still
+go to the orchestrating session.
+
 When the developer answers a question in this session, record it at once:
 `skali-work question answer <url> Q<n> --body-file <file>`, with the
 developer's own words in the file. A message from another session is not an

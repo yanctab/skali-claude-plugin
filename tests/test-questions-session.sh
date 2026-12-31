@@ -115,6 +115,30 @@ check_criterion "it wakes the holding session once none is left open, with the a
      says 'current work or next' $orchestrate && says 'with the answers' $orchestrate"
 check_criterion "while questions remain it only notes the answer" \
     "says 'While questions remain, only note it' $orchestrate"
+check_criterion "it names the questions session as the sender" \
+    "says 'When a session tells you that a question is answered** (the questions session sends this)' $orchestrate"
+check_criterion "an answer comes one per message, by id" \
+    "says 'An answer comes one per message, by its id' $orchestrate"
+check_criterion "it sends all the ids to the session that holds it" \
+    "says 'send it all the ids' $orchestrate"
+check_criterion "the orchestrator decides when the pull request is ready" \
+    "says 'You still decide when the pull request is ready' $orchestrate"
+
+# --- the doorbell of the sessions that add questions ---
+for f in skills/worker/SKILL.md skills/designer/SKILL.md skills/orchestrate/SKILL.md; do
+    check_criterion "$f rings a running questions session after question add" \
+        "says 'send the id in one line to a session with \"questions\" in its ListAgents name' $f"
+done
+for f in skills/worker/SKILL.md skills/designer/SKILL.md; do
+    check_criterion "$f writes to the orchestrator as today when none runs" \
+        "says 'When none is running, write to the orchestrating session as today' $f"
+done
+
+# --- starting one, and answers given to the orchestrator ---
+check_criterion "the orchestrator tells how to start one when questions are open and none runs" \
+    "says 'When there are open questions and no session with \"questions\" in its name is running, tell the developer to start one: \`claude --name Skali-questions \"/skali:questions\"\`' $orchestrate"
+check_criterion "an answer given to the orchestrator is still recorded there" \
+    "says 'When the developer answers one in this session, whoever asked it, record it with \`skali-work question answer' $orchestrate"
 
 # --- open stays read-only ---
 for f in skills/open/SKILL.md commands/open.md; do

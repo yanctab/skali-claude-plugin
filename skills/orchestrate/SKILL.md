@@ -58,6 +58,9 @@ The whole list:
   in the repo: `claude --name Skali-worker-1 "/skali:worker"`. In a session
   that is open already, `/skali:worker` is enough. A designer is started in
   the same way: `claude --name Skali-designer "/skali:designer"`.
+- When there are open questions and no session with "questions" in its name
+  is running, tell the developer to start one: `claude --name Skali-questions
+  "/skali:questions"`.
 
 Use the names ListAgents gives, and check which session a piece of work
 belongs to before you name it.
@@ -162,18 +165,22 @@ story's text while there is no pull request. Add one of your own with
 Recommended: <a, and why>` and `Question:` above the line `END`, and no blank
 line. You write no files. In messages to sessions and to the developer, name a
 question by its id, `<repo>#<number>-Q<n>`; `skali-work question view <id>`
-shows it. When the developer answers one in this session, whoever asked it,
+shows it. After your own `question add`, send the id in one line to a session
+with "questions" in its ListAgents name, if one is running. The id
+stands in your list for the developer either way, see step 4. When the developer answers one in this session, whoever asked it,
 record it with `skali-work question answer <url> Q<n> --body-file /dev/stdin`
 in the same way, with the developer's own words, and tell the session that asked, by the id.
 Never record an answer that the developer did not give.
 
-**When a session tells you that a question is answered** (`/skali:questions`
-sends this), the answer is recorded already: record nothing. Do not take the
+**When a session tells you that a question is answered** (the questions
+session sends this), the answer is recorded already: record nothing. An answer comes
+one per message, by its id. Do not take the
 count from the message: look in `skali-work question list` for the pull request
 or story. While questions remain, only note it. When the pull request or story
 has no open question left, wake the session that holds it, whether it is that
 session's current work or next (`skali-work session list`), with the answers:
-send it the ids, and `skali-work question view <id>` shows each answer. For a
+send it all the ids, and `skali-work question view <id>` shows each answer. You
+still decide when the pull request is ready, as below. For a
 story that stopped before building, or a session that is gone, the rules below
 apply.
 
