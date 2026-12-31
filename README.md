@@ -404,6 +404,14 @@ later and a clone of the pull request's repo: elsewhere the answer is
 run on exactly what `main` becomes, so two drafts that each pass can still
 clash after both are merged.
 
+`skali-work check main` checks `main` itself, in a clone of the repo: it runs
+the same two recipes on the newest commit of `main` and writes the result on
+that commit, under the same name, `just lint and test`: "pending" while it
+runs, then "success" or "failure", or that it was stopped. It says passed or
+failed, with the path of the log when it failed. It waits for the same lock as
+`pr check`, so one clone never runs two tests at once. It is for the worker
+whose pull request was merged, to run after the merge.
+
 Sessions wait without asking again and again. For a merge on GitHub,
 `skali-wait-for-merge` listens for GitHub's event; where that is not possible
 it asks, less and less often, up to every five minutes. The orchestrating

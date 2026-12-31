@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Test: "skali-work pr check" reads main and the pull request's commit from
-# refs of its own. The repo and its origin are real; gt, just and the way to
+# refs of its own, and "check main" lints and tests main itself. The repo and its origin are real; gt, just and the way to
 # the origin are stand-ins. The rest of the check needs a real Gitea:
 # just test-gitea.
 
@@ -31,11 +31,21 @@ cat > "$WORK/bin/gt" << 'FAKE'
 case "$*" in
     --version) echo "https://gitea.com/gitea/cli/ stand-in" ;;
     "api repos/club/app/pulls/1") echo '{"state": "open", "base": {"repo": {"full_name": "club/app"}}}' ;;
-    "api -X POST repos/club/app/statuses/"*) jq -r '"\(.state): \(.description)"' >> "$WORK/statuses" ;;
+    "api -X POST repos/club/app/statuses/"*) # also on which commit, under which name
+        body="$(cat)"
+        echo "${4##*/} $(jq -r .context <<< "$body")" >> "$WORK/names"
+        jq -r '"\(.state): \(.description)"' <<< "$body" >> "$WORK/statuses" ;;
     *) echo "unexpected: gt $*" >&2; exit 1 ;;
 esac
 FAKE
-printf '#!/bin/bash\n' > "$WORK/bin/just"
+# just fails at the step $FAIL_STEP, and with $STOP stops the whole run. It
+# needs the files of the submodules.
+cat > "$WORK/bin/just" << 'FAKE'
+#!/bin/bash
+[[ -z "${STOP:-}" ]] || kill -TERM 0
+[[ ! -f .gitmodules || -f part/inside ]] || { echo "the submodule is not there"; exit 1; }
+[[ "$1" != "${FAIL_STEP:-}" ]] || { echo "the $1 step broke"; exit 1; }
+FAKE
 # the origin looks like a Gitea over SSH and is a folder here
 cat > "$WORK/bin/ssh" << 'FAKE'
 #!/bin/bash
@@ -79,7 +89,9 @@ echo '{"service": "gitea"}' > "$WORK/repo/.skali.json"
 export WORK REAL_GIT GIT_SSH_COMMAND="$WORK/bin/ssh" GIT_SSH_VARIANT=simple
 work() {
     : > "$WORK/statuses"
-    (cd "$WORK/repo" && env PATH="$WORK/bin:$PATH" OTHER_FETCH="${OTHER_FETCH:-}" \
+    : > "$WORK/names"
+    # shellcheck disable=SC2086
+    (cd "$WORK/repo" && ${WRAP:-} env PATH="$WORK/bin:$PATH" OTHER_FETCH="${OTHER_FETCH:-}" \
         "$ROOT/bin/skali-work" "$@" 2> "$WORK/notes")
 }
 on_branch() { # <name>: with its upstream, which a plain fetch puts first in FETCH_HEAD
@@ -107,9 +119,76 @@ check_criterion "main and the pull request's commit that are the same are refuse
     '! work pr check "$url" && grep -q "both $main_commit" "$WORK/notes" && [ ! -s "$WORK/statuses" ]'
 check_criterion "and it leaves no refs behind then either" '[ -z "$(repo for-each-ref refs/skali-check)" ]'
 
+# check main
+passed_main="passed: main of club/app, commit $main_commit"
+main_passing() {
+    [ "$(work check main)" = "$passed_main" ] &&
+        [ "$(cat "$WORK/statuses")" = "pending: running with main $main_commit
+success: passed with main $main_commit" ] &&
+        [ "$(sort -u "$WORK/names")" = "$main_commit just lint and test" ]
+}
+on_branch other
+check_criterion "check main writes pending and then success on main's newest commit" 'main_passing'
+
+log="$(realpath "$WORK/repo/.git")/skali-check-test.log"
+export FAIL_STEP=test
+check_criterion "a failing check main writes failure, names the log and exits non-zero" \
+    '! work check main && grep -q "just test failed on main of club/app.*All output: $log" "$WORK/notes" &&
+     grep -q "the test step broke" "$log" && [ "$(tail -n 1 "$WORK/statuses")" = "failure: failed in just test with main $main_commit" ]'
+unset FAIL_STEP
+
+export STOP=yes WRAP="setsid --wait"
+check_criterion "a check main stopped half-way writes that it was stopped" \
+    '! work check main && [ "$(tail -n 1 "$WORK/statuses")" = "error: stopped with main $main_commit" ]'
+unset STOP WRAP
+
+# held as "pr check" holds it, by another run in this clone
+exec 8> "$WORK/repo/.git/skali-check.lock"
+flock 8
+export WRAP="timeout 2"
+check_criterion "check main waits for the lock that pr check takes" \
+    '! work check main && [ ! -s "$WORK/statuses" ] && [ ! -s "$WORK/notes" ]'
+exec 8>&-
+check_criterion "and runs when the lock is free" 'main_passing'
+unset WRAP
+
+# GitHub has CI for its main, and a folder outside a clone has no main
+"$REAL_GIT" init -q "$WORK/hub"
+"$REAL_GIT" -C "$WORK/hub" remote add origin git@github.com:club/app.git
+echo '{"service": "github"}' > "$WORK/hub/.skali.json"
+mkdir "$WORK/plain"
+refused() { # <folder> <why>
+    : > "$WORK/statuses"
+    ! (cd "$1" && env PATH="$WORK/bin:$PATH" GIT_CEILING_DIRECTORIES="$WORK" "$ROOT/bin/skali-work" check main \
+        2> "$WORK/notes") && grep -q "$2" "$WORK/notes" && [ ! -s "$WORK/statuses" ]
+}
+check_criterion "check main is refused in a clone of a GitHub repo" \
+    'refused "$WORK/hub" "on GitHub its CI checks main"'
+check_criterion "and outside a clone" 'refused "$WORK/plain" "not in a git repo"'
+
+check_criterion "the usage text describes check main" \
+    '"$ROOT/bin/skali-work" 2>&1 | grep -q "^skali-work check main  *[a-z]"'
+check_criterion "and so does the README" 'grep -q "skali-work check main" "$ROOT/README.md"'
+
+# last, since it moves main
+"$REAL_GIT" init -q -b main "$WORK/part"
+echo inside > "$WORK/part/inside"
+"$REAL_GIT" -C "$WORK/part" add inside
+"$REAL_GIT" -C "$WORK/part" commit -qm inside
+# a submodule that is a folder here
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+seed submodule --quiet add "$WORK/part" part
+seed commit -qm part
+seed push -q "$WORK/origin.git" main
+main_commit="$(seed rev-parse main)"
+passed_main="passed: main of club/app, commit $main_commit"
+check_criterion "check main brings in the submodules" 'main_passing'
+check_criterion "and leaves no folder or refs behind" \
+    '[ "$(repo worktree list | wc -l)" -eq 1 ] && [ -z "$(repo for-each-ref refs/skali-check)" ]'
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
-    echo "All pr check tests passed."
+    echo "All check tests passed."
 else
     echo "$ERRORS test(s) failed."
     exit 1
