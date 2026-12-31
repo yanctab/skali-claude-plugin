@@ -343,12 +343,14 @@ from its stories.
 A pull request is kept current with the same program, on both services.
 `skali-work pr edit <url> --title <t> --body-file <f>` replaces its title and
 description; the line that links it to its story stays, so does the section
-`## Questions` when the new description has none, and a draft stays a draft. `skali-work pr comment <url> --attach <file>...` adds a comment with
-the files, such as the screenshots a story asks for. With `--body-file <f>`
-before `--attach`, the text of `<f>` is above them; without it the comment
-names the files. On GitHub these can only
-be images and videos, and it needs a `gh` whose `pr comment` has `--attach`.
-Both refuse a pull request on another host.
+`## Questions` when the new description has none, and a draft stays a draft.
+`skali-work pr comment <url> --attach <file>...` adds a comment with the files,
+such as the screenshots a story asks for. With `--body-file <f>` before
+`--attach`, the text of `<f>` is above them; without it the comment names the
+files. Without `--attach` nothing is posted: `pr comment` says so and names
+`skali-work story comment` for a comment without files. On GitHub the files can
+only be images and videos, and it needs a `gh` whose `pr comment` has
+`--attach`. Both refuse a pull request on another host.
 
 A story takes a comment the same way: `skali-work story comment <ref>
 --body-file <f>`, with `--attach <file>...` after it for files. The text is
