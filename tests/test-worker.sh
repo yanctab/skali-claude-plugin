@@ -72,6 +72,12 @@ check_criterion "the README shows a shell for each session" \
     "grep -qF '\"/skali:orchestrate\"' README.md"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:worker [session]\` |' README.md"
 
+check_criterion "it stops at a safe point when it is asked to stop" \
+    "says '**When you are asked to stop**' && says 'Stop the checks and tests you started'"
+check_criterion "it pushes what is committed and leaves the rest in the worktree" \
+    "says 'Push every commit of yours.' && says 'do not commit half-done work to make it fit'"
+check_criterion "it writes where it stopped on the story or pull request" \
+    "says 'headed \`## Stopped\`' && says 'skali-work story comment <number> --body-file <file>'"
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All worker tests passed."

@@ -27,6 +27,8 @@ what you gave each session, with the state of that work now. It is a file
 on this machine that you keep, see step 3, so check it against what the
 sessions and the board say. The file is `~/.local/share/skali/sessions.json`,
 or `$XDG_DATA_HOME/skali/sessions.json` when `XDG_DATA_HOME` is set.
+When the sessions were wound down, also read where each one stopped, see
+"Winding down" below.
 
 The whole list:
 
@@ -277,3 +279,31 @@ the merge. When you hear of a fault in one that is ready, turn it back with
 - When ready work runs out, suggest what to plan next:
   `skali:planning-session` for a new PRD, or `skali:prd-to-issues` for a
   PRD without slices.
+
+## Winding down
+
+When the developer wants to stop for the day or to restart the sessions,
+wind them down: each one stops at a safe point, and the record says where.
+
+1. Give out no new work while you wind down. Then send each session one
+   message: stop. It goes to every session in ListAgents with "worker",
+   "tester", "designer" or "questions" in its name. Ask it to start nothing
+   new, to stop at a safe point, and to reply in one message: what it worked
+   on, its branch and commit, whether all is pushed, and what is left, in
+   order. Then end your turn: the replies come as messages. Do not ask again
+   in a loop.
+2. For each reply, record it with `skali-work session set`, so that the
+   record holds where each one stopped: the story or pull request it works
+   on now, and `--next` with what comes after. A session with nothing left
+   gets `skali-work session free`.
+3. When every session has replied, show the status with `skali:status`.
+   Below it, list what stopped half-way, such as a check that was cut off
+   before its result, and each session that did not reply. Then tell the
+   developer that the sessions can be closed: in the skali desk, run
+   `skali-desk --stop`, which exits each Claude when it is idle; otherwise
+   they close the shells. Never close a session yourself.
+
+After the restart, go through step 1. For each session's work, read the
+comment headed `## Stopped` on its story with `skali-work story view`. Send
+each session the same work again, with what was left: a check that was cut
+off runs again.

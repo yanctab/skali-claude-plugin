@@ -152,3 +152,8 @@ you wait for the developer, or are stuck, say that instead, with the id of
 the question.
 
 After that you are free: wait for the next story.
+
+**When you are asked to stop**, ask nothing new. A choice that waits for the
+developer stays open: the page stays private, and its link stands in the
+question. Tell the orchestrating session which story you work on, and whether
+its choice is written into it. Then wait.
