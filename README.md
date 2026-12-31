@@ -496,7 +496,7 @@ Hooks stop the mistakes that prose rules do not:
 | post-edit lint | after every edit runs `just lint-file <path>` if the repo has that recipe, else `just lint`; silent on success, shows the errors to Claude on failure |
 | refuse commit on main | `git commit` on `main`/`master` is refused |
 | refuse push to main | `git push` to `main`/`master` is refused |
-| refuse git merge | `git merge` is refused; pull requests are squash-merged |
+| refuse git merge | `git merge` is refused; pull requests are squash-merged. A merge with `--ff-only`, which only moves the branch, is let through, as `git merge --ff-only origin/main` |
 | refuse GitHub | in a repo for Gitea (`.skali.json`), `gh` and a `git push` to GitHub are refused |
 | guard sync | `just sync` to GitHub is refused in every session but the one that orchestrates; a recipe that only takes `sync` as an argument, such as a tile's `just run demo teams sync`, is not |
 | refuse non-squash merge | `gh pr merge` without `--squash` is refused |
