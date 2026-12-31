@@ -59,6 +59,8 @@ check_criterion "the README lists the command" "grep -qF '| \`/skali:designer [s
 check_criterion "the README shows how to start one" \
     "grep -qF 'claude --name Skali-designer \"/skali:designer\"' README.md"
 
+check_criterion "it stops at a safe point when it is asked to stop" \
+    "says '**When you are asked to stop**' && says 'the page stays private, and its link stands in the question'"
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All designer tests passed."

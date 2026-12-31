@@ -148,3 +148,8 @@ Stop the app you started, and remove your worktree and your database when
 the test is done. Keep the screenshots until the pull request is merged.
 Before you delete anything, check that it is yours. If the developer wants
 to look too, leave the app running and give the address.
+
+**When you are asked to stop**, start no new check. Report what you have
+tried so far, as in step 4: the stories you have not passed or failed yet stay
+in "To test". Stop the app you started, as in step 5, and tell the session
+that asked which stories are left and where your report is. Then wait.
