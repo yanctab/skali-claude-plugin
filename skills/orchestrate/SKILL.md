@@ -167,7 +167,7 @@ record it with `skali-work question answer <url> Q<n> --body-file /dev/stdin`
 in the same way, with the developer's own words, and tell the session that asked, by the id.
 Never record an answer that the developer did not give.
 
-**When a session tells you that a question is answered** (`/skali:answer`
+**When a session tells you that a question is answered** (`/skali:questions`
 sends this), the answer is recorded already: record nothing. Do not take the
 count from the message: look in `skali-work question list` for the pull request
 or story. While questions remain, only note it. When the pull request or story

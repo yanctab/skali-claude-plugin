@@ -104,10 +104,9 @@ you informed of what each one works on and what waits for you. It marks a
 worker's pull request ready when CI is green (on Gitea: when `skali-work pr
 check` passed), there are no conflicts and no question is open, and only then tells you to merge it. It shows the status with `/skali:status`. Testers do not
 test before the merge. A story with the line `Design: needed` it sends to a
-designer first, and no worker takes it before you have chosen. When you answer
-a question with `/skali:answer`, it wakes the session that holds the pull
-request or story once no question is left open there. It never
-implements or merges.
+designer first, and no worker takes it before you have chosen. When it is told
+that a question is answered, it wakes the session that holds the pull request
+or story once no question is left open there. It never implements or merges.
 
 It keeps a record of what each session works on, so that a restart does not
 lose it: `skali-work session set` writes what one works on now and what comes
@@ -168,18 +167,6 @@ line `Changed: <date>: <the new answer>` is added under it, and the last such
 line is in force. `skali-work
 question list` and `question view <id>` are what the skill runs.
 
-**`/skali:answer <id> <answer>`** records your answer to an open question, such
-as `/skali:answer app#3-Q1 keep them`. The id may also be written
-`app#3 Q1` or `app:#3:Q1`.
-For a question that is answered already it changes the answer, and the message
-says from what.
-It records the answer and sends the session named `orchestrator` one short
-message with the question, the answer and how many questions of that pull
-request or story are still open. It messages no other session. When no
-`orchestrator` session is running, the answer is recorded all the same, and you
-are told. So that it is reached, start that session with `claude --name
-orchestrator`.
-
 **`/skali:list-queue`** shows the open pull requests as one table: `skali-work
 queue list` gives those of the organisation, grouped by repo, each with draft
 or ready, its check ("passed", "failed", "running" or "none", on GitHub its
@@ -227,6 +214,25 @@ so a worker that runs a whole PRD does not build it either.
 
 ```
 claude --name Skali-designer "/skali:designer"
+```
+
+**`/skali:questions [session]`** makes a session the questions session, where
+you answer the open questions, so that the sessions that plan and build are not
+interrupted. It reads `skali-work question list` when it starts and whenever
+you come back to it. When another session tells it that there is a new question,
+it shows only a count with the ids. Say "next" to get one question, with its
+options and the recommendation, and answer in a word or in your own words. It
+explains from the pull request, the story, the diff and the code when you ask,
+and never answers for you. It records each answer at once, in your words, and
+sends the orchestrating session one short message for each: the question, the
+answer and how many questions of that pull request or story are still open. When
+it does not reach that session, it says so: the answer is recorded all the same.
+An id can be written `app#3-Q1`, `app#3 Q1` or `app:#3:Q1`, and for a question
+that is answered already it changes the answer. It writes no files and files no
+issues.
+
+```
+claude --name Skali-questions "/skali:questions"
 ```
 
 **`/skali:tester [pull request]`** makes a session try finished work the way
@@ -430,7 +436,7 @@ session reads again when a session writes to it, never on a timer.
 
 These work on both: `planning-session`, `new-prd`, `new-tile`,
 `prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`, `list-queue`, `status`,
-`open`, `orchestrate`, `worker`, `tester`, `designer` and `review-pr`. The agent `ci-monitor` and `/skali:try`
+`open`, `orchestrate`, `worker`, `tester`, `designer`, `questions` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
 ### One folder for a project
@@ -777,6 +783,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |
 | `/skali:designer [session]` | Make this session a designer: prototypes of a story's screen to choose from, and the choice written into the story |
+| `/skali:questions [session]` | Make this session the questions session: you answer the open questions there, one at a time |
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
 | `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
@@ -784,7 +791,6 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |
 | `/skali:list-queue` | Show the open pull requests by repo, with their check and conflicts and main's check, as one table |
 | `/skali:open [id]` | List the questions that wait on you, with what each is about, or show one in full |
-| `/skali:answer <id> <answer>` | Record your answer to an open question and tell the orchestrating session |
 | `/skali:status` | Show the PRDs, your sessions and the open pull requests by repo, as tables |
 | `/skali:prd-to-issues <issue>` | Break a PRD issue into vertical implementation slices and file them |
 | `/skali:execute <issue> [--draft]` | Implement one issue with test-driven development, or pass a `PRD:`-titled issue to run the dispatch loop over all its slices |
