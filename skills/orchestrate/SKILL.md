@@ -61,8 +61,19 @@ The whole list:
   that is open already, `/skali:worker` is enough. A designer is started in
   the same way: `claude --name Skali-designer "/skali:designer"`.
 - When there are open questions and no session with "questions" in its name
-  is running, tell the developer to start one: `claude --name Skali-questions
-  "/skali:questions"`.
+  is running, tell the developer to start one with this command, whole: the
+  `--allowedTools` rules keep it from asking for approval after its first
+  turn.
+
+  ```
+  claude --name Skali-questions "/skali:questions" --allowedTools \
+    'Bash(skali-work question list)' \
+    'Bash(skali-work question view *)' \
+    'Bash(skali-work question answer *)' \
+    'Bash(skali-work pr view *)' \
+    'Bash(skali-work pr diff *)' \
+    'Bash(skali-work story view *)'
+  ```
 
 Use the names ListAgents gives, and check which session a piece of work
 belongs to before you name it.
