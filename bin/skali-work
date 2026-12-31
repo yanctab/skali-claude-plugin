@@ -365,8 +365,9 @@ github_story_create() {
 # A story of GitHub names its feature in its section "## Parent": only that
 # number is replaced.
 github_story_feature() { # <story ref> <feature ref>
-    local story parent name issue line
+    local story number parent name issue line
     story="$(issue_number "$1")"
+    number="$story"
     [[ "$2" =~ ^(#|https?://[^ ]+/issues/)?[0-9]+/?$ ]] ||
         fail "not a feature: $2. On GitHub give the number or the URL of its PRD. Nothing was done." 2
     # only the number goes into the story, so both have to be here
@@ -379,7 +380,8 @@ github_story_feature() { # <story ref> <feature ref>
     name="$(gh issue view "$parent" --json title --jq .title)" ||
         fail "there is no feature #$parent in $repo, or it cannot be read. Nothing was done." 3
     [[ "$name" == PRD:* ]] || fail "#$parent is not a feature: its title does not start with PRD:. Nothing was done." 2
-    issue="$(gh issue view "$story" --json body --jq .)"
+    issue="$(gh issue view "$story" --json body --jq .)" ||
+        fail "there is no story #$number in $repo, or it cannot be read. Nothing was done." 3
     line='(?<head>(^|\n)## Parent[ \t\r]*\n\s*#)[0-9]+'
     ! jq -e --arg line "$line" '.body // "" | test("(^|\n)## Parent[ \t\r]*(\n|$)") and (test($line) | not)' \
         <<< "$issue" > /dev/null ||
@@ -583,6 +585,8 @@ gitea_story_feature() { # <story ref> <feature ref>
     local number milestone
     number="$(issue_number "$1")"
     milestone="$(milestone_number "$2")"
+    gt api "repos/$plan/issues/$number" > /dev/null ||
+        fail "there is no story #$number in $plan, or it cannot be read. Nothing was done." 3
     gt api "repos/$plan/milestones/$milestone" > /dev/null ||
         fail "there is no feature F$milestone in $plan, or it cannot be read. Nothing was done." 3
     post PATCH "repos/$plan/issues/$number" "{\"milestone\":$milestone}" > /dev/null
