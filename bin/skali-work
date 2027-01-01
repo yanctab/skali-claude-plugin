@@ -3,6 +3,8 @@
 # skills and agents call this program and never need to know the service.
 #
 #   skali-work where
+#   skali-work plugin probe                    whether the installed plugin is the
+#                                              one the marketplace pins, from any folder
 #   skali-work kind <ref>                      "feature" or "story", a tab, the title
 #   skali-work feature create --title <t> --body-file <f>
 #   skali-work feature list                    the open features and how far they are, as a table
@@ -1783,9 +1785,46 @@ queue_list() {
     done <<< "$pulls"
 }
 
+# --- the installed plugin ----------------------------------------------------
+
+# The sessions load the plugin from plugins/skali-dev in the folder that Claude
+# Code has as the marketplace, and the marketplace's main pins the commit it
+# should be at. The fetch adds objects there and moves no branch. It returns
+# non-zero when one of these cannot be read; set -e does not help here, since
+# the caller goes on with "cannot tell". A remote that does not answer or asks
+# for a password ends it too, as the desk waits for the answer.
+probe_plugin() {
+    local folder plugin installed head pinned
+    folder="$(jq -r '."yanctab-marketplace".source | select(.source == "directory").path' \
+        "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/known_marketplaces.json")" || return
+    plugin="$folder/plugins/skali-dev"
+    # without its own .git, git would answer for the marketplace around it
+    [[ -n "$folder" && -e "$plugin/.git" ]] || return
+    installed="$(git -C "$plugin" rev-parse --verify --quiet HEAD)" || return
+    export GIT_TERMINAL_PROMPT=0
+    head="$(timeout 20 git -C "$folder" ls-remote --exit-code origin refs/heads/main)" || return
+    timeout 60 git -C "$folder" fetch --quiet --no-write-fetch-head --no-recurse-submodules \
+        --refmap= origin refs/heads/main || return
+    pinned="$(git -C "$folder" rev-parse --verify --quiet "${head%%[[:space:]]*}:plugins/skali-dev")" || return
+
+    if [[ "$installed" == "$pinned" ]]; then
+        echo matches
+    # a pin that the checkout does not even have is not one it is ahead of
+    elif git -C "$plugin" merge-base --is-ancestor "$pinned" "$installed" 2> /dev/null; then
+        echo "ahead: the marketplace needs a bump"
+    else
+        printf 'behind: run just --justfile %q update\n' "$folder/justfile"
+    fi
+}
+
 # --- the commands ------------------------------------------------------------
 
 [[ $# -ge 1 ]] || usage
+# the probe is about this machine: it needs no repo
+if [[ "$1 ${2:-}" == "plugin probe" ]]; then
+    probe_plugin || echo "cannot tell"
+    exit 0
+fi
 # a pull request says itself where it is, also outside its repo
 if [[ "$1 ${2:-}" =~ ^pr\ (state|merged|view|diff)$ ]] && [[ "${3:-}" == https://github.com/* ]]; then
     service=github

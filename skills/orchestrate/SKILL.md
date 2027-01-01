@@ -290,6 +290,16 @@ the commit and what was not verified, which is what the tester tries after
 the merge. When you hear of a fault in one that is ready, turn it back with
 `skali-work pr draft <url>` and tell the developer.
 
+**The marketplace bump.** A merge in the plugin, `skali-claude-plugin`, reaches
+the sessions only after the marketplace moves its pin. After plugin merges, have
+one bump pull request opened for all plugin merges since the last bump: ask a
+worker with a clone of the marketplace to open it. Ask for it when no plugin
+pull request that is ready waits to be merged, and at the latest before you wind
+down. While a bump is open, ask for no second one: a later merge goes into the
+open one. The bump is for no story. It is a draft that you mark ready like any
+other. After its merge the developer runs `just update` in the marketplace folder
+and reloads the plugins: say so when you give them the link.
+
 - A PRD whose slices are all closed can be closed after the tester's
   round, when its faults are fixed or have an issue: ask the developer.
   On Gitea, its work then goes to GitHub: load `skali:sync` with the PRD. You
