@@ -56,6 +56,8 @@ done
 echo "$pid" >> "$WORK/pids"
 # gone without a word, as after a crash: it cannot take itself off the list
 [[ -z "${KILL_CHECK:-}" ]] || kill -KILL "$pid"
+# a check that goes on while the file $GATE is there
+while [[ -n "${GATE:-}" && -e "$GATE" ]]; do sleep 0.1; done
 # what "check running" says while this check runs, or while one in the clone
 # $NESTED runs during its lint
 if [[ -n "${NESTED:-}" ]]; then
@@ -214,6 +216,7 @@ check_criterion "the usage text describes check main" \
     '"$ROOT/bin/skali-work" 2>&1 | grep -q "^skali-work check main  *[a-z]"'
 check_criterion "and so does the README" 'grep -q "skali-work check main" "$ROOT/README.md"'
 check_criterion "the README describes check running" 'grep -q "skali-work check running" "$ROOT/README.md"'
+check_criterion "and check wait" 'grep -q "skali-work check wait" "$ROOT/README.md"'
 check_criterion "and hold, release and the exit code" \
     'grep -q "skali-work check hold" "$ROOT/README.md" && grep -q "skali-work check release" "$ROOT/README.md" &&
      grep -q "exit with 4" "$ROOT/README.md"'
@@ -284,6 +287,52 @@ work check release > /dev/null || true
 check_criterion "after check release a pr check runs again" 'passing'
 check_criterion "and so does check main" 'main_passing'
 export XDG_DATA_HOME="$WORK/data" # not held
+
+# check wait
+export XDG_DATA_HOME="$WORK/waited"
+waits_for_the_check() { # a check main in the other clone, which the gate holds open
+    local check waiting code=0
+    : > "$WORK/pids"
+    touch "$WORK/gate"
+    (cd "$WORK/repo2" && exec env PATH="$WORK/bin:$PATH" GATE="$WORK/gate" "$ROOT/bin/skali-work" check main \
+        > /dev/null 2>&1) &
+    check=$!
+    while [ ! -s "$WORK/pids" ] && kill -0 "$check" 2> /dev/null; do sleep 0.1; done
+    (cd "$WORK/repo" && exec timeout 30 "$ROOT/bin/skali-work" check wait > /dev/null 2>&1) &
+    waiting=$!
+    sleep 2
+    kill -0 "$waiting" 2> /dev/null || code=1 # it returned while the check ran
+    rm "$WORK/gate"
+    wait "$waiting" || code=1
+    [ "$(work check running)" = "No checks are running." ] || code=1
+    wait "$check" || code=1
+    return $code
+}
+check_criterion "check wait returns only after a running check has ended" 'waits_for_the_check'
+
+returns_at_once() {
+    [ "$(cd "$WORK/repo" && timeout 5 "$ROOT/bin/skali-work" check wait)" = "No checks are running." ]
+}
+export XDG_DATA_HOME="$WORK/none"
+check_criterion "check wait returns at once with no checks registered" 'returns_at_once'
+export XDG_DATA_HOME="$WORK/gone"
+(cd "$WORK/repo2" && env PATH="$WORK/bin:$PATH" KILL_CHECK=yes TMPDIR="$WORK" \
+    "$ROOT/bin/skali-work" check main > /dev/null 2>&1) || true
+check_criterion "and with only entries whose pid is gone" \
+    '[ -n "$(ls "$WORK/gone/skali/checks")" ] && returns_at_once'
+# as if the pid of the killed check now belonged to another process: this one
+entry="$(echo "$WORK/gone/skali/checks/"*.json)"
+jq --argjson pid "$$" '.pid = $pid' "$entry" > "$WORK/gone/skali/checks/$$.json"
+rm "$entry"
+check_criterion "a killed check whose pid another process has now is not listed" \
+    '[ "$(work check running)" = "No checks are running." ]'
+check_criterion "and check wait does not wait for it" 'returns_at_once'
+export XDG_DATA_HOME="$WORK/older"
+mkdir -p "$WORK/older/skali/checks"
+echo "{\"pid\": $$, \"repo\": \"club/app\", \"commit\": \"abc\"}" > "$WORK/older/skali/checks/$$.json"
+check_criterion "a running check of an older plugin, with no start time, is still listed" \
+    '[ "$(work check running)" = "$header
+| $$ | club/app | abc |" ]'
 
 # last, since it moves main
 "$REAL_GIT" init -q -b main "$WORK/part"

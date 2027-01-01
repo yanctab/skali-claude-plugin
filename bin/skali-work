@@ -49,6 +49,8 @@
 #   skali-work session free <name>             clears it
 #   skali-work check main                      lint and test main's newest commit
 #   skali-work check running                   the checks running on this machine
+#   skali-work check wait                      returns when none of them runs any
+#                                              more; it has no timeout
 #   skali-work check hold                      no check starts on this machine:
 #                                              "pr check" and "check main" exit
 #                                              with 4 and write nothing
@@ -818,12 +820,21 @@ start_check() { # [<refspec>...]: takes the lock, fetches main and them
     git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" "$@"
     check_main="$(git rev-parse refs/skali-check/main)"
 }
+# when a process started, in clock ticks since boot: with the pid it names one
+# process, also after the pid is used again
+process_start() { # <pid>
+    local stat fields
+    stat="$(cat "/proc/$1/stat" 2> /dev/null)" || return 1
+    # field 22; the name before ")" can hold spaces
+    read -ra fields <<< "${stat##*) }"
+    echo "${fields[19]}"
+}
 # Each running check has a file of its own beside the record of the sessions, so
 # that all clones and worktrees see it.
 register_check() {
     mkdir -p "$checks_dir"
-    jq -n --argjson pid "$$" --arg repo "$repo" --arg commit "$check_commit" \
-        '{pid: $pid, repo: $repo, commit: $commit}' > "$checks_dir/.$$"
+    jq -n --argjson pid "$$" --arg start "$(process_start "$$")" --arg repo "$repo" --arg commit "$check_commit" \
+        '{pid: $pid, start: $start, repo: $repo, commit: $commit}' > "$checks_dir/.$$"
     # in one step: "check running" never reads half a file
     mv "$checks_dir/.$$" "$checks_dir/$$.json"
 }
@@ -837,16 +848,27 @@ release_checks() {
     echo "Checks are released."
 }
 list_checks() {
-    local entry pid rows=""
+    local entry pid json start rows=""
     for entry in "$checks_dir"/*.json; do
         [[ -e "$entry" ]] || continue
+        # a check that ends just now takes its file away
+        json="$(cat "$entry" 2> /dev/null)" || continue
         # a check that was killed could not take its file away
         pid="${entry##*/}"
-        kill -0 "${pid%.json}" 2> /dev/null || continue
-        rows+="$(jq -r '"| \(.pid) | \(.repo) | \(.commit) |"' "$entry")"$'\n'
+        pid="${pid%.json}"
+        kill -0 "$pid" 2> /dev/null || continue
+        # and another process can have its pid now. An entry of an older
+        # plugin has no start time
+        start="$(jq -r '.start // empty' <<< "$json")"
+        [[ -z "$start" || "$start" == "$(process_start "$pid")" ]] || continue
+        rows+="$(jq -r '"| \(.pid) | \(.repo) | \(.commit) |"' <<< "$json")"$'\n'
     done
     [[ -n "$rows" ]] || { echo "No checks are running."; return; }
     printf '| Pid | Repo | Commit |\n|---|---|---|\n%s' "$rows"
+}
+wait_checks() { # no timeout: whoever started it stops it
+    while [[ "$(list_checks)" != "No checks are running." ]]; do sleep 1; done
+    echo "No checks are running."
 }
 open_check() { # "pending" on the commit, and main in a folder of its own
     register_check
@@ -1732,7 +1754,7 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create" | *" list" | "check main" | "check running" | "check hold" | "check release") ;;
+    where | *" create" | *" list" | "check main" | "check running" | "check wait" | "check hold" | "check release") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
@@ -1742,6 +1764,7 @@ case "$service $command" in
     "github check main") fail "on GitHub its CI checks main" 2 ;;
     "gitea check main") gitea_check_main ;;
     *" check running") list_checks ;;
+    *" check wait") wait_checks ;;
     *" check hold") hold_checks ;;
     *" check release") release_checks ;;
 

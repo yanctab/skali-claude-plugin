@@ -465,7 +465,16 @@ across all clones and worktrees: the pid, repo and commit of each `pr check`
 and `check main`. Each check registers itself in the `checks/` folder beside
 `sessions.json` and takes itself off when it ends, also when it is stopped. A
 check that was killed cannot do that, and is left out because its process is
-gone. A check that still waits for the lock of its clone is not listed yet.
+gone: an entry holds the start time of the process beside its pid, so another
+process that got the pid later does not count. A check that still waits for the
+lock of its clone is not listed yet.
+
+`skali-work check wait` returns when no check on the machine is running any
+more, as before the sessions are stopped, and prints "No checks are running."
+It looks once a second. It does not wait for the entry of a killed check. It has
+no timeout: whoever started it stops it, and `check running` shows what is left.
+A check that waits for the lock of its clone is not waited for; to keep it from
+starting, run `check hold` first.
 
 `skali-work check hold` holds the checks of the whole machine, as while the
 day winds down, and `skali-work check release` lifts the hold. While it is set,
