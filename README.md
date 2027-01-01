@@ -111,9 +111,12 @@ a state diagram or example requests and answers. It writes the brief
 loads the planning session, in the same session. It changes no code, commits
 nothing and files nothing.
 
-**`/skali:planning-session <topic>`** interviews you about a plan until it
-is settled, in rounds: every question that can be asked now, numbered, each
-with a recommendation that "yes" accepts, while sub-agents look up the facts.
+**`/skali:planning-session [topic | ./prototype.md]`** interviews you about a
+plan until it is settled, in rounds: every question that can be asked now,
+numbered, each with a recommendation that "yes" accepts, while sub-agents look
+up the facts. With the brief of a prototype, also in a later session, it does
+not ask again what the brief decides, asks its open questions in the first
+round, and copies its chosen design into the PRD.
 It writes `./prd.md`, with a `## Test plan` whose scenarios each say whether a
 tester or you, by hand, run them. It stops on `./prd.md` with a summary and
 what it assumed without asking. After your yes it files the PRD with `new-prd`
@@ -910,7 +913,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 |---|---|
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
 | `/skali:prototype [topic]` | Explore an idea one question at a time with a private page that shows the solution, write the brief `./prototype.md`, and go on to planning on your yes |
-| `/skali:planning-session <topic>` | Interview you in rounds until a plan is settled, write a PRD with a test plan, and on your yes file it and break it into slices |
+| `/skali:planning-session [topic \| ./prototype.md]` | Interview you in rounds until a plan is settled, write a PRD with a test plan, and on your yes file it and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |
 | `/skali:designer [session]` | Make this session a designer: prototypes of a story's screen to choose from, and the choice written into the story |

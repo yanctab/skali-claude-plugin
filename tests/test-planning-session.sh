@@ -94,6 +94,26 @@ check_criterion "the command says it stops before filing" \
 check_criterion "the README says it stops before filing" \
     "tr -s '\n ' ' ' < README.md | grep -qF 'stops on \`./prd.md\`' && grep '^| \`/skali:planning-session' README.md | grep -q 'on your yes'"
 
+check_criterion "takes an optional brief path as argument" \
+    "says 'The argument is optional' && says 'the path of a brief, such as \`./prototype.md\`'"
+
+check_criterion "reads the brief and does not ask what its Decisions settle" \
+    "says 'read it first' && says 'Its \`## Decisions\` are settled: do not ask them again'"
+check_criterion "puts the brief's Open questions in the first round" \
+    "says 'Put its \`## Open questions\` in the first round'"
+check_criterion "asks only about the open questions and what the brief does not cover" \
+    "says 'ask only about those and what the brief does not cover'"
+
+check_criterion "copies the brief's Chosen design into the PRD" \
+    "says \"Copy the brief's \\\`## Chosen design\\\` into \\\`./prd.md\\\` under \\\`## Chosen design\\\`\""
+check_criterion "leaves the section out without a brief or a design" \
+    "says 'Without a brief, or a brief without a design, leave that section out, heading and all'"
+
+check_criterion "the command shows the optional brief argument" \
+    "grep -qF 'argument-hint: \"[./prototype.md]\"' commands/planning-session.md"
+check_criterion "the command passes the argument on" \
+    "grep -qF '\$ARGUMENTS' commands/planning-session.md"
+
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All tests passed."

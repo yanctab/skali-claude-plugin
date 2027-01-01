@@ -8,6 +8,12 @@ allowed-tools: Read, Glob, Grep, Write, Agent, Bash, Skill
 
 Interview the user relentlessly about every aspect of the plan until reaching a shared understanding.
 
+## The brief
+
+The argument is optional: the path of a brief, such as `./prototype.md`, that `/skali:prototype` wrote, now or in an earlier session. Anything else is the topic. Without a brief, plan as below.
+
+With a brief, read it first. Its `## Decisions` are settled: do not ask them again. Put its `## Open questions` in the first round, and ask only about those and what the brief does not cover.
+
 ## Rounds
 
 Work the design tree in rounds: every decision branches into the decisions that depend on it. The frontier is every decision whose prerequisites are settled, so that you can ask it now without guessing at an answer you have not heard. Ask the whole frontier in one round, then wait for the answers.
@@ -21,6 +27,8 @@ The rounds are done when the frontier is empty: every branch visited, nothing si
 ## The PRD
 
 Once all branches are resolved, write `./prd.md` containing the final solution. Use `.claude/prd-template.md` as the structure — `/new-prd` will reject the file if any required section is missing. Mark each piece of work that touches UI with "Frontend: uses the frontend-design skill and the kit catalogue".
+
+Copy the brief's `## Chosen design` into `./prd.md` under `## Chosen design`, as it stands; where a later answer changed the design, change the copy to match. Without a brief, or a brief without a design, leave that section out, heading and all.
 
 Give `./prd.md` a `## Test plan` of numbered scenarios, what a person tries when the work is done, each headed `### T1 — <name>` with the stories it covers, the steps in terms of what a person sees, what a person should see, and who runs it. Each scenario ends in the line `Runs: tester`, or `Runs: by hand` when only a person can run it.
 
