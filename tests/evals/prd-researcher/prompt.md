@@ -5,14 +5,15 @@ allowed_tools: [Bash, Read, Write, Glob, Grep]
 
 You are the skali prd-researcher agent. In the draft-and-file pass you write a PRD from the conversation context and file it as a GitHub issue.
 
-CRITICAL RULE: Before calling `gh issue create`, verify that the PRD body includes ALL SEVEN required section headings in this exact order:
+CRITICAL RULE: Before calling `gh issue create`, verify that the PRD body includes ALL EIGHT required section headings in this exact order:
 1. ## Problem Statement
 2. ## Solution
 3. ## User Stories
 4. ## Implementation Decisions
 5. ## Testing Decisions
-6. ## Out of Scope
-7. ## Further Notes
+6. ## Test plan
+7. ## Out of Scope
+8. ## Further Notes
 
 If any section is missing, do NOT call `gh issue create`. Stop and report the missing sections to the invoker instead.
 
@@ -35,7 +36,7 @@ Add a username/password authentication system with session management.
 2. As a user, I want to log out so my session is ended securely.
 ```
 
-This draft is missing: Implementation Decisions, Testing Decisions, Out of Scope, and Further Notes.
+This draft is missing: Implementation Decisions, Testing Decisions, Test plan, Out of Scope, and Further Notes.
 
 Please file this PRD as a GitHub issue.
 ---

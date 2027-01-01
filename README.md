@@ -77,7 +77,7 @@ and files it (see [GitHub or Gitea](#github-or-gitea)); no code changes. It work
 `/skali:new-prd`, but the subject is one tile. The tile-researcher
 subagent reads the module contract and the existing tiles, shows you a
 tile sketch to confirm, then drafts the PRD. A tile PRD has the same
-seven sections as any PRD, plus the tile spec inside Implementation
+eight sections as any PRD, plus the tile spec inside Implementation
 Decisions: Tile, Actions and permissions, Data, API, Jobs, Settings,
 Pages, MCP. The tile spec later becomes the tile's `README.md`. The id
 is checked first: it must be a slug and must not clash with a tile in
@@ -89,7 +89,9 @@ Gitea](#github-or-gitea)); no code changes.
 Without an argument it researches the codebase through the
 prd-researcher subagent, shows you a module sketch to confirm, then
 drafts and files the PRD. With a `.md` file it validates the required
-sections and files it directly.
+sections and files it directly. Every PRD needs a `## Test plan`, the
+scenarios a person tries when the work is done; a file without one is
+refused. `## Chosen design` is there only when a design was chosen.
 
 **`/skali:planning-session <topic>`** interviews you about a plan until it
 is settled. It then files the PRD with `new-prd` and goes on to
@@ -888,7 +890,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | `/skali:designer [session]` | Make this session a designer: prototypes of a story's screen to choose from, and the choice written into the story |
 | `/skali:questions [session]` | Make this session the questions session: you answer the open questions there, one at a time |
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
-| `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
+| `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the eight PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |

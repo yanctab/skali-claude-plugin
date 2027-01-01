@@ -12,7 +12,7 @@ Capture one new skali tile as a tile PRD and file it as a GitHub issue.
 Synthesise from the current conversation and the codebase — do NOT
 interview the developer. No code changes.
 
-A tile PRD is an ordinary PRD (the same seven sections `/skali:new-prd`
+A tile PRD is an ordinary PRD (the same eight sections `/skali:new-prd`
 uses, so `/skali:prd-to-issues` and `/skali:execute` work on it
 unchanged) with one addition: `## Implementation Decisions` contains the
 **tile spec**, a fixed set of subsections that describe the tile. The
@@ -27,6 +27,7 @@ Required `##` sections, in this order:
 - `## User Stories`
 - `## Implementation Decisions`
 - `## Testing Decisions`
+- `## Test plan`
 - `## Out of Scope`
 - `## Further Notes`
 

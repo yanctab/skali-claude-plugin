@@ -2,7 +2,7 @@
 
 # Test suite for the new-tile skill, command and tile-researcher agent.
 # new-tile is new-prd with a tile as its subject: the tile PRD keeps the
-# seven PRD sections (so prd-to-issues and execute work on it) and adds the
+# eight PRD sections (so prd-to-issues and execute work on it) and adds the
 # tile spec subsections. Skill and agent must agree on those headings.
 
 SKILL="skills/new-tile/SKILL.md"
@@ -44,11 +44,19 @@ check_criterion 'agent frontmatter: name tile-researcher, model opus' \
 check_criterion 'agent has the same narrowed tools as prd-researcher' \
     "[ \"\$(get_frontmatter $AGENT | grep '^tools:')\" = \"\$(get_frontmatter agents/prd-researcher.md | grep '^tools:')\" ]"
 
-# The seven PRD sections: required by the skill, written by the agent
-for s in 'Problem Statement' 'Solution' 'User Stories' 'Implementation Decisions' 'Testing Decisions' 'Out of Scope' 'Further Notes'; do
+# The eight PRD sections: required by the skill, written by the agent
+for s in 'Problem Statement' 'Solution' 'User Stories' 'Implementation Decisions' 'Testing Decisions' 'Test plan' 'Out of Scope' 'Further Notes'; do
     check_criterion "PRD section '$s' is required by the skill and in the agent template" \
         "grep -qF -- '- \`## $s\`' $SKILL && grep -qx '## $s' $AGENT"
 done
+
+for s in 'T1' 'Stories:' 'Steps:' 'Expected:' 'Runs: tester' 'Runs: by hand'; do
+    check_criterion "tile Test plan describes '$s'" \
+        "awk '\$0 == \"## Test plan\" {f=1; next} /^## / {f=0} f' $AGENT | grep -qF '$s'"
+done
+
+check_criterion 'the skill says a tile PRD has the same eight sections' \
+    "grep -q 'same eight sections' $SKILL"
 
 # The tile spec subsections: required by the skill, written by the agent
 for s in 'Tile' 'Actions and permissions' 'Data' 'API' 'Jobs' 'Settings' 'Pages' 'MCP'; do

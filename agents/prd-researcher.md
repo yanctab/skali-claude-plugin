@@ -123,6 +123,21 @@ A list of testing decisions. Include:
 - Prior art — similar types of tests already in the codebase,
   referenced by description, not by path
 
+## Test plan
+
+What a person tries when the work is done: numbered scenarios that cover the
+user stories, each in this shape:
+
+### T1 — <name>
+
+- Stories: the numbers of the user stories it covers
+- Steps: what a person does, in terms of what they see
+- Expected: what they should see
+- Runs: tester
+
+The last line is `Runs: tester`, or `Runs: by hand` when only a person can run
+the scenario.
+
 ## Out of Scope
 
 Things explicitly out of scope for this PRD.
