@@ -73,11 +73,20 @@ check_criterion "the README shows a shell for each session" \
 check_criterion "the README lists the command" "grep -qF '| \`/skali:worker [session]\` |' README.md"
 
 check_criterion "it stops at a safe point when it is asked to stop" \
-    "says '**When you are asked to stop**' && says 'Stop the checks and tests you started'"
+    "says '**When you are asked to stop**' && says 'Stop the tests you started'"
 check_criterion "it pushes what is committed and leaves the rest in the worktree" \
     "says 'Push every commit of yours.' && says 'do not commit half-done work to make it fit'"
 check_criterion "it writes where it stopped on the story or pull request" \
     "says 'headed \`## Stopped\`' && says 'skali-work story comment <number> --body-file <file>'"
+check_criterion "a machine that is not ready is not a failed CI: it reports the machine and changes no code" \
+    "says '\"the machine is not ready: <reason>\" and exits with 5' && says 'That is not \"CI has failed\": change no code, send the orchestrating session the reason'"
+check_criterion "held checks mean wait" \
+    "says '\"checks are held\" and exits with 4' && says 'That means wait' && says 'never run \`skali-work check release\` yourself'"
+check_criterion "a stopped check is run again" \
+    "says 'A check that shows \`stopped\` was cut off half-way: run it again, and change no code for it.'"
+check_criterion "on winding down it finishes its running check and reports what it has open" \
+    "says 'the day winds down: start nothing new. Finish your running check' &&
+     says 'name every pull request and story you have open, and wait.'"
 echo ""
 if [ $ERRORS -eq 0 ]; then
     echo "All worker tests passed."
