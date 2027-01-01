@@ -22,15 +22,16 @@ issue (`12`), on Gitea a feature in the project's plan (its URL, or `F3`).
 2. Invoke the `issue-slicer` agent with the PRD issue reference. It
    fetches the issue, explores the codebase, and returns a proposed
    slice breakdown (numbered list; each slice shows title, HITL/AFK,
-   blocked-by, user stories covered, layers touched, and `Design: needed`
-   where marked).
+   blocked-by, user stories covered, layers touched, and `design copied` or
+   `design needed` for a slice with a screen).
 
 3. Present the breakdown and ask:
    - Does the granularity feel right? (too coarse / too fine)
    - Are the dependency relationships correct?
    - Should any slices be merged or split further?
    - Are the correct slices marked HITL vs AFK?
-   - Which slices need design work? Name the ones marked `Design: needed`,
+   - Which slices need design work? Say which slices have the design copied
+     from the PRD. Name the ones marked `Design: needed`,
      each of which goes to a designer session before any worker, and ask the
      developer to confirm or remove the mark of each slice.
 

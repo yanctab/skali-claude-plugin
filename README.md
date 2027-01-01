@@ -320,9 +320,10 @@ starts with `PRD:`; on Gitea it is a feature.
 
 **`/skali:prd-to-issues <issue>`** breaks a PRD issue into
 implementation issues as vertical slices, each a narrow but complete
-path through every layer. It proposes the line `Design: needed` for each
-slice that makes or changes a user interface. You iterate on the breakdown,
-and you confirm or remove each mark. On approval each slice is filed as its
+path through every layer. It copies each slice's part of the PRD's
+`## Chosen design` into the slice, and proposes the line `Design: needed` for
+each slice whose screen the chosen design does not cover. You iterate on the
+breakdown, and you confirm or remove each mark. On approval each slice is filed as its
 own issue in dependency order, with the line in the confirmed ones only, so
 that a designer takes those before any worker. A slice where it already sees
 a choice that would change what gets built gets a section `## To decide first`,
