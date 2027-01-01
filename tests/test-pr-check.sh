@@ -47,6 +47,22 @@ if [[ -n "${STOP:-}" ]]; then
     kill "-$STOP" 0
 fi
 [[ ! -f .gitmodules || -f part/inside ]] || { echo "the submodule is not there"; exit 1; }
+# the pid of the check that runs this step: bash may stand between the two as a
+# subshell of it
+pid=$PPID
+while parent="$(awk '/^PPid:/ {print $2}' "/proc/$pid/status")" && grep -qa bin/skali-work "/proc/$parent/cmdline"; do
+    pid=$parent
+done
+echo "$pid" >> "$WORK/pids"
+# gone without a word, as after a crash: it cannot take itself off the list
+[[ -z "${KILL_CHECK:-}" ]] || kill -KILL "$pid"
+# what "check running" says while this check runs, or while one in the clone
+# $NESTED runs during its lint
+if [[ -n "${NESTED:-}" ]]; then
+    [[ "$1" != lint ]] || (cd "$NESTED" && NESTED="" "$ROOT/bin/skali-work" check main > /dev/null) || exit
+elif [[ -n "${LISTED:-}" ]]; then
+    (cd "$WORK/repo" && "$ROOT/bin/skali-work" check running > "$LISTED")
+fi
 [[ "$1" != "${FAIL_STEP:-}" ]] || { echo "the $1 step broke"; exit 1; }
 FAKE
 # the origin looks like a Gitea over SSH and is a folder here
@@ -93,7 +109,9 @@ repo() { "$REAL_GIT" -C "$WORK/repo" "$@"; }
 repo remote add origin git@gitea.localhost:club/app.git
 echo '{"service": "gitea"}' > "$WORK/repo/.skali.json"
 
-export WORK REAL_GIT GIT_SSH_COMMAND="$WORK/bin/ssh" GIT_SSH_VARIANT=simple
+export WORK ROOT REAL_GIT GIT_SSH_COMMAND="$WORK/bin/ssh" GIT_SSH_VARIANT=simple
+# the checks of this test are registered here, not among those of the machine
+export XDG_DATA_HOME="$WORK/data"
 work() {
     : > "$WORK/statuses"
     : > "$WORK/names"
@@ -195,6 +213,55 @@ check_criterion "and outside a clone" 'refused "$WORK/plain" "not in a git repo"
 check_criterion "the usage text describes check main" \
     '"$ROOT/bin/skali-work" 2>&1 | grep -q "^skali-work check main  *[a-z]"'
 check_criterion "and so does the README" 'grep -q "skali-work check main" "$ROOT/README.md"'
+check_criterion "the README describes check running" 'grep -q "skali-work check running" "$ROOT/README.md"'
+
+# check running
+header=$'| Pid | Repo | Commit |\n|---|---|---|'
+export LISTED="$WORK/listed" XDG_DATA_HOME="$WORK/running" # none of the checks above
+: > "$WORK/pids"
+check_criterion "check running lists a running check with its pid, repo and commit" \
+    'work pr check "$url" > /dev/null && [ "$(cat "$LISTED")" = "$header
+| $(sort -u "$WORK/pids") | club/app | $pull_commit |" ]'
+
+"$REAL_GIT" init -q "$WORK/repo2"
+"$REAL_GIT" -C "$WORK/repo2" remote add origin git@gitea.localhost:club/app.git
+cp "$WORK/repo/.skali.json" "$WORK/repo2/"
+export XDG_DATA_HOME="$WORK/two" NESTED="$WORK/repo2"
+: > "$WORK/pids"
+both_listed() { # the pr check here, and the check main that runs in the other clone
+    local pids
+    work pr check "$url" > /dev/null &&
+        mapfile -t pids < <(uniq "$WORK/pids") &&
+        [ "$(wc -l < "$LISTED")" -eq 4 ] &&
+        grep -qx "| ${pids[0]} | club/app | $pull_commit |" "$LISTED" &&
+        grep -qx "| ${pids[1]} | club/app | $main_commit |" "$LISTED"
+}
+check_criterion "checks in two clones are both listed" 'both_listed'
+unset LISTED NESTED
+
+export XDG_DATA_HOME="$WORK/ended"
+ends() { # <the last status>: of a check main, which is then no longer listed
+    work check main > /dev/null || true
+    [[ "$(tail -n 1 "$WORK/statuses")" == "$1 with main $main_commit" ]] &&
+        [ "$(work check running)" = "No checks are running." ]
+}
+check_criterion "a check that passed is no longer listed" 'ends "success: passed"'
+export FAIL_STEP=test
+check_criterion "nor one that failed" 'ends "failure: failed in just test"'
+unset FAIL_STEP
+export WRAP="setsid --wait env --default-signal=INT,TERM,HUP" STOP=TERM
+check_criterion "nor one that was stopped half-way" 'ends "error: stopped"'
+unset WRAP STOP
+
+# its temporary folder stays, so it goes in ours
+export XDG_DATA_HOME="$WORK/killed" KILL_CHECK=yes TMPDIR="$WORK"
+killed() { # a check main in the other clone, whose process is killed
+    local code=0
+    (cd "$WORK/repo2" && env PATH="$WORK/bin:$PATH" "$ROOT/bin/skali-work" check main > /dev/null 2>&1) || code=$?
+    [ "$code" -eq 137 ] && [ "$(work check running)" = "No checks are running." ]
+}
+check_criterion "a check whose process is gone is not listed" 'killed'
+unset KILL_CHECK TMPDIR
 
 # last, since it moves main
 "$REAL_GIT" init -q -b main "$WORK/part"

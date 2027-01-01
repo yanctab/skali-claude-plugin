@@ -48,6 +48,7 @@
 #                                              records what a session works on
 #   skali-work session free <name>             clears it
 #   skali-work check main                      lint and test main's newest commit
+#   skali-work check running                   the checks running on this machine
 #   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests by repo, as a table
 #   skali-work question list                   the open questions to the developer
@@ -788,6 +789,7 @@ write_check() { # <state> <words>
 }
 end_check() { # also when it is stopped half-way
     [[ -z "$check_running" ]] || write_check error stopped || true
+    rm -f "$checks_dir/$$.json"
     # before the folder: after Esc there is about 1.5 s until SIGKILL, and a
     # large folder takes longer. git goes on removing it, but this shell does not
     git update-ref -d refs/skali-check/main || true
@@ -812,7 +814,29 @@ start_check() { # [<refspec>...]: takes the lock, fetches main and them
     git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" "$@"
     check_main="$(git rev-parse refs/skali-check/main)"
 }
+# Each running check has a file of its own beside the record of the sessions, so
+# that all clones and worktrees see it.
+register_check() {
+    mkdir -p "$checks_dir"
+    jq -n --argjson pid "$$" --arg repo "$repo" --arg commit "$check_commit" \
+        '{pid: $pid, repo: $repo, commit: $commit}' > "$checks_dir/.$$"
+    # in one step: "check running" never reads half a file
+    mv "$checks_dir/.$$" "$checks_dir/$$.json"
+}
+list_checks() {
+    local entry pid rows=""
+    for entry in "$checks_dir"/*.json; do
+        [[ -e "$entry" ]] || continue
+        # a check that was killed could not take its file away
+        pid="${entry##*/}"
+        kill -0 "${pid%.json}" 2> /dev/null || continue
+        rows+="$(jq -r '"| \(.pid) | \(.repo) | \(.commit) |"' "$entry")"$'\n'
+    done
+    [[ -n "$rows" ]] || { echo "No checks are running."; return; }
+    printf '| Pid | Repo | Commit |\n|---|---|---|\n%s' "$rows"
+}
 open_check() { # "pending" on the commit, and main in a folder of its own
+    register_check
     check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
@@ -1315,6 +1339,7 @@ question_list() {
 # --- what each session works on ----------------------------------------------
 
 sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
+checks_dir="${sessions_file%/*}/checks"
 pull_url='^https?://[^ ]+/pulls?/[0-9]+/?$'
 # the line of a pull request that names its story on Gitea
 for_line=$'(^|\n)For ([^ #]+/plan)#([0-9]+)($|\n)'
@@ -1691,7 +1716,7 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create" | *" list" | "check main") ;;
+    where | *" create" | *" list" | "check main" | "check running") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
@@ -1700,6 +1725,7 @@ case "$service $command" in
     "gitea where") echo "gitea $repo, features and stories in $plan" ;;
     "github check main") fail "on GitHub its CI checks main" 2 ;;
     "gitea check main") gitea_check_main ;;
+    *" check running") list_checks ;;
 
     "github kind")
         gh issue view "$1" --json title --jq '(if .title | startswith("PRD:") then "feature" else "story" end) + "\t" + .title'
