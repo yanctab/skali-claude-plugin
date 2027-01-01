@@ -157,6 +157,13 @@ check_criterion "the README describes the same check flow" \
      readme 'a fix or a revert comes before more drafts of that repo are marked ready' &&
      readme 'merge button catches textual conflicts' && readme 'GitHub CI at sync catch semantic breakage'"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:orchestrate\` |' README.md"
+check_criterion "one bump pull request for all plugin merges since the last bump" \
+    "says 'have one bump pull request opened for all plugin merges since the last bump'"
+check_criterion "it says when to ask for the bump, and that it is for no story" \
+    "says 'Ask for it when no plugin pull request that is ready waits to be merged' &&
+     says 'The bump is for no story'"
+check_criterion "after the merge the developer updates and reloads" \
+    "says 'After its merge the developer runs \`just update\` in the marketplace folder and reloads the plugins'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

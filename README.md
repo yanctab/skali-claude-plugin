@@ -519,6 +519,29 @@ These work on both: `planning-session`, `new-prd`, `new-tile`,
 `open`, `orchestrate`, `worker`, `tester`, `designer`, `questions` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
 
+### Is the installed plugin current
+
+`skali-work plugin probe` says whether the sessions run old skills. It is about
+your machine, so it runs from any folder, without a repo. It is for a developer
+who added the marketplace `yanctab-marketplace` as a folder: it compares the
+commit checked out in `plugins/skali-dev` of that folder with the commit that
+`main` of the marketplace pins there, as the folder's remote `origin` has it.
+It prints one line:
+
+| Answer | What it means |
+|---|---|
+| `matches` | the checkout is at the pin |
+| `behind: run <command>` | the pin has commits that the checkout does not: run the command, `just update` in the marketplace folder, then restart the sessions or run `/reload-plugins` in each |
+| `ahead: the marketplace needs a bump` | the checkout has all of the pin and more, so no command: `just update` would take it back |
+| `cannot tell` | there is no such folder or no plugin checked out in it, or the marketplace's `main` cannot be read, as without network |
+
+It always exits 0. Why it cannot tell, when git or `jq` say it, is on stderr. It
+gives up on a remote that does not answer. It fetches that `main` into the
+folder's clone and changes no branch or file there. A merge in the plugin that no
+bump has pinned yet does not count as behind. The record of marketplaces is
+`~/.claude/plugins/known_marketplaces.json`, or
+`$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json` when that is set.
+
 ### One folder for a project
 
 Keep the clones of a project on Gitea next to each other, with skali-factory
