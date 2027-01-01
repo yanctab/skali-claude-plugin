@@ -232,7 +232,7 @@ push() {
 }
 recipes=$'lint:\n    @true\ntest:\n    @echo "the tests ran" && test ! -e fault && test -e search.md'
 expect "the pull requests of the project are listed" "$draft	draft	WIP: feat: draft" "$(work pr list)"
-expect "a draft without a check" "true none no" "$(view "$draft" '"\(.draft) \(.checks) \(.conflicts)"')"
+expect "a draft without a check" "true not-run no" "$(view "$draft" '"\(.draft) \(.checks) \(.conflicts)"')"
 expect "it cannot be marked ready" "refused true" "$(result work pr ready "$draft") $(view "$draft" .draft)"
 
 echo "$recipes" > justfile
@@ -243,7 +243,7 @@ expect "a check that fails says what failed" "the tests ran" \
 expect "it is seen on the commit" "failed refused" "$(view "$draft" .checks) $(result work pr ready "$draft")"
 git rm --quiet fault
 push
-expect "a new commit has no check" none "$(view "$draft" .checks)"
+expect "a new commit has no check" not-run "$(view "$draft" .checks)"
 expect "the check passes, together with what was merged before" "done" "$(result work pr check "$draft")"
 expect "it is seen, and there is no conflict" "passed no" "$(view "$draft" '"\(.checks) \(.conflicts)"')"
 work session set worker "$draft"

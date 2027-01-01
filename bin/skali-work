@@ -105,8 +105,10 @@
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 # and on Gitea also checked_main, the commit of main that the check ran with,
 # or null without a check.
-#   checks      passed, failed, running or none. On Gitea a check that passed
-#               stays passed when main changes
+#   checks      passed, running, failed, stopped or not-run. stopped is a check
+#               that was stopped half-way (Gitea only), not-run a commit with no
+#               check. On Gitea a check that passed stays passed when main
+#               changes
 #   conflicts   yes, no or unknown. On Gitea git is asked whether it merges
 #               cleanly with the main of today, which needs git 2.38 or later;
 #               unknown also outside a clone of the pull request's repo
@@ -133,7 +135,7 @@
 # "queue list" shows the open pull requests of every repo of the organisation,
 # grouped by repo, with their checks and conflicts as "pr view" gives them.
 # Each repo starts with a row "main": the check on the newest commit of its
-# main, passed, failed, running or none. A repo does not wait on another.
+# main, with the outcomes of "checks" above. A repo does not wait on another.
 # Within a repo the ready ones stand first, then the drafts, by number.
 #
 # A question to the developer stands in one place: the section "## Questions" of
@@ -464,7 +466,7 @@ github_pr_view() { # <url>
             else (.conclusion // .state) | if IN("SUCCESS", "NEUTRAL", "SKIPPED") then "passed"
                 elif IN("PENDING", "EXPECTED") then "running" else "failed" end end] as $checks
         | {url, title, author: .author.login, state, draft: .isDraft, commit: .headRefOid,
-           checks: (if $checks == [] then "none" else [("failed", "running", "passed") | select(IN($checks[]))][0] end),
+           checks: (if $checks == [] then "not-run" else [("failed", "running", "passed") | select(IN($checks[]))][0] end),
            conflicts: ({MERGEABLE: "no", CONFLICTING: "yes"}[.mergeable] // "unknown"), body}'
 }
 
@@ -736,8 +738,10 @@ check_name="just lint and test"
 
 # jq: of a commit's statuses, the newest of the check, and what it says
 jq_check='def latest_check($name): map(select(.context == $name)) | max_by(.id);
-    def verdict: if . == null then "none" elif .status == "pending" then "running"
-        elif .status != "success" then "failed" else "passed" end;'
+    def verdict: if . == null then "not-run" elif .status == "pending" then "running"
+        elif .status == "success" then "passed"
+        elif .status == "error" and ((.description // "") | startswith("stopped")) then "stopped"
+        else "failed" end;'
 
 # Prints whether a pull request's commit conflicts with the main of today:
 # "no", "yes", or "unknown" when git cannot tell, also outside a clone of its
@@ -1624,7 +1628,7 @@ github_main_check() { # <name of the repo>
         repository(owner: $owner, name: $name) { ref(qualifiedName: "refs/heads/main") {
             target { ... on Commit { statusCheckRollup { state } } } } } }' --jq '
         .data.repository.ref.target.statusCheckRollup.state
-        | if . == null then "none" elif . == "SUCCESS" then "passed"
+        | if . == null then "not-run" elif . == "SUCCESS" then "passed"
             elif IN("PENDING", "EXPECTED") then "running" else "failed" end'
 }
 

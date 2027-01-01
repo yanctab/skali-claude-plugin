@@ -179,7 +179,7 @@ question list` and `question view <id>` are what the skill runs.
 
 **`/skali:list-queue`** shows the open pull requests as one table: `skali-work
 queue list` gives those of the organisation, grouped by repo, each with draft
-or ready, its check ("passed", "failed", "running" or "none", on GitHub its
+or ready, its check (see the outcomes below, on GitHub its
 CI) and its conflicts ("yes", "no" or "unknown"). Each repo also has a row
 "main" with the state of the check on main's newest commit. On Gitea,
 conflicts are known only for the repo of the clone you run it in. A repo does
@@ -429,6 +429,12 @@ combines the pull request with the latest `main` in a folder of its own, runs
 you see it in the pull request. So both recipes must work in a fresh checkout
 of the repo. A draft can only be marked ready when that check passed on its
 newest commit and it still merges cleanly with `main`.
+
+`checks` in `skali-work pr view`, and the check in `skali-work queue list`, is
+one of `passed`, `running`, `failed`, `stopped` or `not-run`. `stopped` is a
+check that was stopped half-way, and `not-run` a commit that has no check. On
+GitHub it is the CI that counts, and it is never `stopped`: a cancelled run is
+`failed`. Only `passed` lets a pull request be marked ready.
 
 A passed check stays valid after other pull requests are merged, so it need not
 run again. Instead, `skali-work pr view` and `pr ready` probe for conflicts
