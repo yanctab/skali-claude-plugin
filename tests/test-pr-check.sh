@@ -40,8 +40,18 @@ esac
 FAKE
 # just fails at the step $FAIL_STEP, and sends the signal $STOP to the whole
 # run. It needs the files of the submodules.
+# The repo has a recipe ready when $READY is set; it fails when $READY is "fail".
 cat > "$WORK/bin/just" << 'FAKE'
 #!/bin/bash
+case "$1" in
+    --summary)
+        echo "lint ${READY:+ready }test"
+        exit ;;
+    ready)
+        echo ready >> "$WORK/ready"
+        [[ "${READY:-}" != fail ]] || { echo "postgres: missing: run 'just up'"; exit 1; }
+        exit ;;
+esac
 if [[ -n "${STOP:-}" ]]; then
     trap 'exit 130' INT # as the real just: it catches SIGINT and exits by itself
     kill "-$STOP" 0
@@ -221,6 +231,10 @@ check_criterion "and hold, release and the exit code" \
     'grep -q "skali-work check hold" "$ROOT/README.md" && grep -q "skali-work check release" "$ROOT/README.md" &&
      grep -q "exit with 4" "$ROOT/README.md"'
 
+check_criterion "and the machine gate with its exit code" \
+    'grep -q "just ready" "$ROOT/README.md" && grep -q "the machine is not ready" "$ROOT/README.md" &&
+     grep -q "exit with 5" "$ROOT/README.md"'
+
 # check running
 header=$'| Pid | Repo | Commit |\n|---|---|---|'
 export LISTED="$WORK/listed" XDG_DATA_HOME="$WORK/running" # none of the checks above
@@ -287,6 +301,29 @@ work check release > /dev/null || true
 check_criterion "after check release a pr check runs again" 'passing'
 check_criterion "and so does check main" 'main_passing'
 export XDG_DATA_HOME="$WORK/data" # not held
+
+# the machine gate
+export READY=fail
+refused_as_not_ready() { # <skali-work arguments>...: with its own code, and no status
+    local code=0
+    work "$@" || code=$?
+    [ "$code" -eq 5 ] && grep -qx "skali-work: the machine is not ready: postgres: missing: run 'just up'" "$WORK/notes" &&
+        [ ! -s "$WORK/statuses" ] && [ "$(repo worktree list | wc -l)" -eq 1 ] &&
+        [ "$(work check running)" = "No checks are running." ]
+}
+check_criterion "a pr check on a machine that is not ready says why, exits with 5 and writes no status" \
+    'refused_as_not_ready pr check "$url"'
+check_criterion "and so does check main" 'refused_as_not_ready check main'
+export READY=pass
+ready_first() { # <passing or main_passing>
+    : > "$WORK/ready"
+    "$1" && [ -s "$WORK/ready" ]
+}
+check_criterion "a pr check runs as usual when the recipe ready passes" 'ready_first passing'
+check_criterion "and so does check main" 'ready_first main_passing'
+unset READY
+: > "$WORK/ready"
+check_criterion "a repo without the recipe ready is checked without it" 'passing && main_passing && [ ! -s "$WORK/ready" ]'
 
 # check wait
 export XDG_DATA_HOME="$WORK/waited"
