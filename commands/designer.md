@@ -5,4 +5,6 @@ allowed-tools: Read, Glob, Grep, Write, Skill, ListAgents, SendMessage, SendUser
 
 @${CLAUDE_PLUGIN_ROOT}/skills/designer/SKILL.md
 
+@${CLAUDE_PLUGIN_ROOT}/skills/designer/prototypes.md
+
 The orchestrating session (empty when it is not started yet): $ARGUMENTS
