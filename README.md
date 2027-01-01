@@ -460,6 +460,13 @@ failed, with the path of the log when it failed. It waits for the same lock as
 `pr check`, so one clone never runs two tests at once. It is for the worker
 whose pull request was merged, to run after the merge.
 
+`skali-work check running` lists the checks that are running on the machine,
+across all clones and worktrees: the pid, repo and commit of each `pr check`
+and `check main`. Each check registers itself in the `checks/` folder beside
+`sessions.json` and takes itself off when it ends, also when it is stopped. A
+check that was killed cannot do that, and is left out because its process is
+gone. A check that still waits for the lock of its clone is not listed yet.
+
 Both checks write "stopped" when Ctrl-C, `SIGTERM` or `SIGHUP` stops them. When
 Esc interrupts a session, Claude Code (seen in 2.1.358) sends `SIGTERM` to the
 process group of the command in the foreground, and `SIGKILL` about 1.5 s
