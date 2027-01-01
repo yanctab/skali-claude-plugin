@@ -41,10 +41,14 @@ FAKE
 # just fails at the step $FAIL_STEP, and sends the signal $STOP to the whole
 # run. It needs the files of the submodules.
 # The repo has a recipe ready when $READY is set; it fails when $READY is "fail".
+# The folder that the check is run from has no justfile when $JUSTFILE is "none",
+# and one without any recipe when it is "empty".
 cat > "$WORK/bin/just" << 'FAKE'
 #!/bin/bash
 case "$1" in
     --summary)
+        [[ "${JUSTFILE:-}" != none ]] || { echo "error: no justfile found" >&2; exit 1; }
+        [[ "${JUSTFILE:-}" != empty ]] || { echo "justfile contains no recipes" >&2; echo; exit; }
         echo "lint ${READY:+ready }test"
         exit ;;
     ready)
@@ -324,6 +328,17 @@ check_criterion "and so does check main" 'ready_first main_passing'
 unset READY
 : > "$WORK/ready"
 check_criterion "a repo without the recipe ready is checked without it" 'passing && main_passing && [ ! -s "$WORK/ready" ]'
+quiet_check() { # <passing or main_passing>: nothing that "just" printed
+    "$1" && [ ! -s "$WORK/notes" ]
+}
+export JUSTFILE=none
+check_criterion "a pr check from a folder without a justfile runs and prints no error" 'quiet_check passing'
+check_criterion "and so does check main" 'quiet_check main_passing'
+JUSTFILE=empty
+check_criterion "a justfile without any recipe prints nothing either" 'quiet_check passing'
+export JUSTFILE=""
+check_criterion "nor does one with recipes but not ready" 'quiet_check passing'
+unset JUSTFILE
 
 # check wait
 export XDG_DATA_HOME="$WORK/waited"
