@@ -460,6 +460,14 @@ failed, with the path of the log when it failed. It waits for the same lock as
 `pr check`, so one clone never runs two tests at once. It is for the worker
 whose pull request was merged, to run after the merge.
 
+Before either check writes "pending", it checks the machine. When the repo has
+a recipe `ready`, as `just ready` in skali for Docker and the local database,
+the check runs it first, in the clone you run the check in. When it fails,
+`pr check` and `check main` say "the machine is not ready:" and what the recipe
+printed, exit with 5 and write nothing on the commit, so that a missing
+database never shows as a fault of the code. 5 is apart from a failed check (1)
+and from held checks (4). A repo without that recipe is checked without it.
+
 `skali-work check running` lists the checks that are running on the machine,
 across all clones and worktrees: the pid, repo and commit of each `pr check`
 and `check main`. Each check registers itself in the `checks/` folder beside

@@ -54,6 +54,9 @@
 #   skali-work check hold                      no check starts on this machine:
 #                                              "pr check" and "check main" exit
 #                                              with 4 and write nothing
+#                                              When the repo has a recipe
+#                                              "ready" and it fails, they exit
+#                                              with 5 and write nothing, too
 #   skali-work check release                   lifts the hold
 #   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests by repo, as a table
@@ -870,10 +873,21 @@ wait_checks() { # no timeout: whoever started it stops it
     while [[ "$(list_checks)" != "No checks are running." ]]; do sleep 1; done
     echo "No checks are running."
 }
+# Whether the machine can run the checks, as the recipe "ready" of the repo
+# says, so that a missing database never shows as a fault of the code
+check_machine() {
+    local recipes reason
+    # a justfile that cannot be read is reported by just, and then by the check
+    recipes="$(just --summary)" || return 0
+    [[ " $recipes " == *" ready "* ]] || return 0
+    reason="$(env -u GITEA_CLI_HOST -u GITEA_CLI_CONFIG_DIR -u GITEA_CLI_NO_UPDATE_NOTIFIER just ready < /dev/null 2>&1 9>&-)" ||
+        fail "the machine is not ready: ${reason:-just ready failed}" 5
+}
 open_check() { # "pending" on the commit, and main in a folder of its own
     register_check
     # after it is listed: whoever holds and then lists misses no check
     [[ ! -e "$hold_file" ]] || fail "checks are held: nothing was checked. 'skali-work check release' lifts the hold" 4
+    check_machine
     check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
