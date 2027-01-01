@@ -883,8 +883,12 @@ wait_checks() { # no timeout: whoever started it stops it
 # says, so that a missing database never shows as a fault of the code
 check_machine() {
     local recipes reason
-    # a justfile that cannot be read is reported by just, and then by the check
-    recipes="$(just --summary)" || return 0
+    if ! recipes="$(just --summary 2> /dev/null)"; then
+        # no justfile is no fault; any other reason is what just says it is
+        reason="$(just --summary 2>&1 || true)"
+        [[ "$reason" == *"o justfile found"* ]] || printf '%s\n' "$reason" >&2
+        return 0
+    fi
     [[ " $recipes " == *" ready "* ]] || return 0
     reason="$(env -u GITEA_CLI_HOST -u GITEA_CLI_CONFIG_DIR -u GITEA_CLI_NO_UPDATE_NOTIFIER just ready < /dev/null 2>&1 9>&-)" ||
         fail "the machine is not ready: ${reason:-just ready failed}" 5

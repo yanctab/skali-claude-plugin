@@ -474,7 +474,8 @@ the check runs it first, in the clone you run the check in. When it fails,
 `pr check` and `check main` say "the machine is not ready:" and what the recipe
 printed, exit with 5 and write nothing on the commit, so that a missing
 database never shows as a fault of the code. 5 is apart from a failed check (1)
-and from held checks (4). A repo without that recipe is checked without it.
+and from held checks (4). A repo without that recipe, or a folder without a
+justfile, is checked without it.
 
 `skali-work check running` lists the checks that are running on the machine,
 across all clones and worktrees: the pid, repo and commit of each `pr check`
