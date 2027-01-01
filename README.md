@@ -546,6 +546,9 @@ your machine, so it runs from any folder, without a repo. It is for a developer
 who added the marketplace `yanctab-marketplace` as a folder: it compares the
 commit checked out in `plugins/skali-dev` of that folder with the commit that
 `main` of the marketplace pins there, as the folder's remote `origin` has it.
+It never asks for a login, in the terminal or in a window: no askpass program
+starts, and ssh runs in batch mode. A login that git has stored, or an SSH key
+that needs no asking, is used as usual.
 It prints one line:
 
 | Answer | What it means |
@@ -553,7 +556,7 @@ It prints one line:
 | `matches` | the checkout is at the pin |
 | `behind: run <command>` | the pin has commits that the checkout does not: run the command, `just update` in the marketplace folder, then restart the sessions or run `/reload-plugins` in each |
 | `ahead: the marketplace needs a bump` | the checkout has all of the pin and more, so no command: `just update` would take it back |
-| `cannot tell` | there is no such folder or no plugin checked out in it, or the marketplace's `main` cannot be read, as without network |
+| `cannot tell` | there is no such folder or no plugin checked out in it, or the marketplace's `main` cannot be read, as without network or when the remote asks for a login |
 
 It always exits 0. Why it cannot tell, when git or `jq` say it, is on stderr. It
 gives up on a remote that does not answer. It fetches that `main` into the

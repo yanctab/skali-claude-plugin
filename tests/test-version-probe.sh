@@ -138,6 +138,80 @@ rm "$HOME/.claude/plugins/known_marketplaces.json"
 cannot_tell "Claude Code has no record of marketplaces"
 record "$known"
 
+# a remote that asks for a password: a stand-in remote helper that asks git for
+# one, as git does for an HTTP remote, and a stand-in askpass program that says
+# it was started and then waits, as a password window does
+bin="$WORK/bin"
+asked="$WORK/asked"
+mkdir "$bin"
+cat > "$bin/askpass" <<EOF
+#!/bin/sh
+echo started >> "$asked"
+exec sleep 30
+EOF
+cat > "$bin/git-remote-needspassword" <<'EOF'
+#!/bin/sh
+printf 'protocol=https\nhost=example.invalid\n\n' | git credential fill > /dev/null
+exit 1
+EOF
+chmod +x "$bin"/*
+export PATH="$bin:$PATH"
+unset GIT_ASKPASS SSH_ASKPASS SSH_ASKPASS_REQUIRE
+
+asks_nobody() { # <when>
+    rm -f "$asked"
+    SECONDS=0
+    probe
+    check_criterion "$1: cannot tell, exit 0" '[[ "$output" == "cannot tell" && $code -eq 0 ]]'
+    check_criterion "$1: no askpass program starts" '[[ ! -e "$asked" ]]'
+    check_criterion "$1: answers well before the 20 s limit" '[[ $SECONDS -lt 10 ]]'
+}
+
+git -C "$folder" remote set-url origin needspassword::remote
+GIT_ASKPASS="$bin/askpass" SSH_ASKPASS="$bin/askpass" SSH_ASKPASS_REQUIRE=force \
+    asks_nobody "a password is asked for, with GIT_ASKPASS and SSH_ASKPASS set"
+git config --file "$WORK/gitconfig" core.askPass "$bin/askpass"
+GIT_CONFIG_GLOBAL="$WORK/gitconfig" \
+    asks_nobody "a password is asked for, with core.askPass set"
+git -C "$folder" remote set-url origin "$market"
+
+# a stand-in ssh: as ssh does for a password or an unknown host key, it asks
+# through the askpass program, unless it is in batch mode. It says how it was
+# called and then fails.
+ssh_args="$WORK/ssh-args"
+cat > "$bin/ssh" <<EOF
+#!/bin/sh
+echo "\$*" >> "$ssh_args"
+case "\$*" in
+    *BatchMode=yes*) ;;
+    *) "$bin/askpass" ;;
+esac
+exit 255
+EOF
+cp "$bin/ssh" "$bin/own-ssh"
+chmod +x "$bin/ssh" "$bin/own-ssh"
+unset GIT_SSH GIT_SSH_COMMAND
+
+called_with() { # <when> <what the call to ssh starts with>
+    check_criterion "$1: ssh is called as set up" '[[ "$(head -n 1 "$ssh_args")" == "'"$2"'"* ]]'
+    rm -f "$ssh_args"
+}
+
+git -C "$folder" remote set-url origin git@example.invalid:marketplace.git
+export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS="$bin/askpass"
+asks_nobody "over SSH"
+rm -f "$ssh_args"
+GIT_SSH_COMMAND='own-ssh -i key' asks_nobody "with GIT_SSH_COMMAND"
+called_with "with GIT_SSH_COMMAND" "-i key "
+git -C "$folder" config core.sshCommand 'own-ssh -i configured'
+asks_nobody "with core.sshCommand"
+called_with "with core.sshCommand" "-i configured "
+git -C "$folder" config --unset core.sshCommand
+cp "$bin/own-ssh" "$bin/own ssh"
+GIT_SSH="$bin/own ssh" asks_nobody "with GIT_SSH"
+unset SSH_ASKPASS_REQUIRE SSH_ASKPASS
+git -C "$folder" remote set-url origin "$market"
+
 readme() { tr -s '\n ' ' ' < "$ROOT/README.md" | grep -qF -- "$1"; }
 check_criterion "the README describes the probe and its answers" \
     "readme 'skali-work plugin probe' && readme '| \`matches\` |' &&

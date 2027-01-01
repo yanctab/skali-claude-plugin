@@ -1794,14 +1794,21 @@ queue_list() {
 # the caller goes on with "cannot tell". A remote that does not answer or asks
 # for a password ends it too, as the desk waits for the answer.
 probe_plugin() {
-    local folder plugin installed head pinned
+    local folder plugin installed head pinned ssh
     folder="$(jq -r '."yanctab-marketplace".source | select(.source == "directory").path' \
         "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/known_marketplaces.json")" || return
     plugin="$folder/plugins/skali-dev"
     # without its own .git, git would answer for the marketplace around it
     [[ -n "$folder" && -e "$plugin/.git" ]] || return
     installed="$(git -C "$plugin" rev-parse --verify --quiet HEAD)" || return
-    export GIT_TERMINAL_PROMPT=0
+    # no asking, also not in a window: an empty GIT_ASKPASS is what stops git,
+    # as it wins over core.askPass and SSH_ASKPASS
+    export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= SSH_ASKPASS= SSH_ASKPASS_REQUIRE=never
+    # ssh in batch mode, added to the ssh that git would run here, so that its
+    # keys and options stay
+    ssh="${GIT_SSH_COMMAND:-$(git -C "$folder" config core.sshCommand)}"
+    [[ -n "$ssh" || -z "${GIT_SSH:-}" ]] || ssh="$(printf '%q' "$GIT_SSH")"
+    export GIT_SSH_COMMAND="${ssh:-ssh} -o BatchMode=yes"
     head="$(timeout 20 git -C "$folder" ls-remote --exit-code origin refs/heads/main)" || return
     timeout 60 git -C "$folder" fetch --quiet --no-write-fetch-head --no-recurse-submodules \
         --refmap= origin refs/heads/main || return
