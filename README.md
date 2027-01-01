@@ -64,6 +64,12 @@ justfile                imports skali/skali.just
 /skali:init-variant → /skali:new-tile → /skali:prd-to-issues → /skali:execute <issue>
 ```
 
+An idea that is not a PRD yet is explored first and then planned:
+
+```
+/skali:prototype → /skali:planning-session → /skali:execute <issue>
+```
+
 **`/skali:init-variant`** runs inside a new variant repo. It adds skali as
 a submodule pinned to a version, checks that this skali version has the
 places a variant hooks into (`skali/skali.just`, `skali/tiles/`), writes
@@ -92,6 +98,18 @@ drafts and files the PRD. With a `.md` file it validates the required
 sections and files it directly. Every PRD needs a `## Test plan`, the
 scenarios a person tries when the work is done; a file without one is
 refused. `## Chosen design` is there only when a design was chosen.
+
+**`/skali:prototype [topic]`** explores an idea with you before it is planned.
+It loads the `frontend-design:frontend-design` skill and stops when that plugin
+is missing. Without a topic it waits for you to start. It asks one question at
+a time, each with its recommended answer, and shows the solution on a private
+artifact page: for a screen, one rough option early and 2–3 options once the
+question is about layout, made by the same method as the designer's
+prototypes; with no screen, a mock of the behaviour, such as terminal output,
+a state diagram or example requests and answers. It writes the brief
+`./prototype.md` and asks whether to start planning from it; on your yes it
+loads the planning session, in the same session. It changes no code, commits
+nothing and files nothing.
 
 **`/skali:planning-session <topic>`** interviews you about a plan until it
 is settled. It then files the PRD with `new-prd` and goes on to
@@ -516,7 +534,7 @@ Sessions wait without asking again and again. For a merge on GitHub,
 it asks, less and less often, up to every five minutes. The orchestrating
 session reads again when a session writes to it, never on a timer.
 
-These work on both: `planning-session`, `new-prd`, `new-tile`,
+These work on both: `prototype`, `planning-session`, `new-prd`, `new-tile`,
 `prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`, `list-queue`, `status`,
 `open`, `orchestrate`, `worker`, `tester`, `designer`, `questions` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
@@ -884,6 +902,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | Command | Description |
 |---|---|
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
+| `/skali:prototype [topic]` | Explore an idea one question at a time with a private page that shows the solution, write the brief `./prototype.md`, and go on to planning on your yes |
 | `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |

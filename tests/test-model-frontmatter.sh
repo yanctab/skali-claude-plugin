@@ -33,6 +33,9 @@ get_frontmatter() {
 check_criterion 'skills/planning-session/SKILL.md declares model: opus' \
     "get_frontmatter skills/planning-session/SKILL.md | grep -q '^model: opus$'"
 
+check_criterion 'skills/prototype/SKILL.md declares model: opus' \
+    "get_frontmatter skills/prototype/SKILL.md | grep -q '^model: opus$'"
+
 check_criterion 'skills/new-prd/SKILL.md declares model: opus' \
     "get_frontmatter skills/new-prd/SKILL.md | grep -q '^model: opus$'"
 
