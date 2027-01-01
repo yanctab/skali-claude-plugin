@@ -112,9 +112,13 @@ loads the planning session, in the same session. It changes no code, commits
 nothing and files nothing.
 
 **`/skali:planning-session <topic>`** interviews you about a plan until it
-is settled. It then files the PRD with `new-prd` and goes on to
-`prd-to-issues` by itself, so you do not type those commands. You still
-approve the slices before they are filed.
+is settled, in rounds: every question that can be asked now, numbered, each
+with a recommendation that "yes" accepts, while sub-agents look up the facts.
+It writes `./prd.md`, with a `## Test plan` whose scenarios each say whether a
+tester or you, by hand, run them. It stops on `./prd.md` with a summary and
+what it assumed without asking. After your yes it files the PRD with `new-prd`
+and goes on to `prd-to-issues` by itself, so you do not type those commands.
+You still approve the slices before they are filed.
 
 **`/skali:orchestrate`** makes a session keep the overview of the open PRDs
 and your other Claude sessions. It proposes which session takes which
@@ -906,7 +910,7 @@ To use a change before you merge it, in a repo with the recipe `try`:
 |---|---|
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
 | `/skali:prototype [topic]` | Explore an idea one question at a time with a private page that shows the solution, write the brief `./prototype.md`, and go on to planning on your yes |
-| `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
+| `/skali:planning-session <topic>` | Interview you in rounds until a plan is settled, write a PRD with a test plan, and on your yes file it and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |
 | `/skali:designer [session]` | Make this session a designer: prototypes of a story's screen to choose from, and the choice written into the story |
