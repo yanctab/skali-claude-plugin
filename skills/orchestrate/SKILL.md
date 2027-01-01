@@ -254,8 +254,9 @@ the first is not true. Never go around that.
 
 On Gitea there is no CI: the worker runs `skali-work pr check <url>`, which
 lints and tests the pull request together with the latest `main`. When
-`checks` is `none`, ask the worker to run it. A check that passed stays
-passed when other pull requests are merged: do not ask for a new one then.
+`checks` is `not-run` or `stopped`, ask the worker to run it. A check that
+passed stays passed when other pull requests are merged: do not ask for a new
+one then.
 
 Drafts can be checked and marked ready in parallel, and a merge does not make
 the check of another draft outdated. Checks are per repo: nothing in one repo

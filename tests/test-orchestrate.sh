@@ -29,7 +29,7 @@ check_criterion "it does not check in a loop, and reads only what it needs" \
 check_criterion "it reads the slices of one PRD, never of all" "says 'never for all of them'"
 check_criterion "it never calls gh, which a repo on Gitea refuses" "! grep -qE '\bgh (pr|issue)\b' $SKILL $COMMAND"
 check_criterion "without CI the worker runs the check" \
-    "says 'When \`checks\` is \`none\`, ask the worker to run it.'"
+    "says 'When \`checks\` is \`not-run\` or \`stopped\`, ask the worker to run it.'"
 check_criterion "no new check after another merge, and no one draft at a time" \
     "says 'A check that passed stays passed when other pull requests are merged' &&
      ! says 'Do one draft at a time' && ! says 'outdated\`'"

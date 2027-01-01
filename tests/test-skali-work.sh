@@ -232,7 +232,7 @@ check_criterion "not while CI runs" 'not_ready running'
 pull MERGEABLE "[$green, {\"status\": \"COMPLETED\", \"conclusion\": \"FAILURE\"}]"
 check_criterion "not when CI failed" 'not_ready failed'
 pull MERGEABLE "[]"
-check_criterion "not without CI" 'not_ready none'
+check_criterion "not without CI" 'not_ready not-run'
 pull CONFLICTING "[$green]"
 check_criterion "not with a conflict" 'not_ready "conflicts with main"'
 pull UNKNOWN "[$green]"
