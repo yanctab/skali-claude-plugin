@@ -22,6 +22,13 @@ while you are not looking. But read only what the question needs, and once:
   session. The sessions write to you when something has changed; end your
   turn and wait for that.
 
+The start of the day is covered by `just up`, which the desk script
+runs in skali and skali-factory before it starts the desk. First read the
+record (`skali-work session list`) and the handover of the last day. Then
+ask each worker what it has open. Have one worker per repo run
+`skali-work check main`. Hand out no work until the machine is ready: when
+`just up` reports something as missing, tell the developer.
+
 After a restart, read `skali-work session list` first: it is the record of
 what you gave each session, with the state of that work now. It is a file
 on this machine that you keep, see step 3, so check it against what the
