@@ -101,11 +101,11 @@ belongs to before you name it.
   `test` is a manual test: give it to a tester, never to a worker.
 - A story whose text has the line `Design: needed` needs design work. The
   lists do not show it, so read each story with `skali-work story view`
-  before you give it out, also the open ones of a PRD. It goes to a designer
-  before any worker. No worker takes it, alone or as part of its PRD, until
-  the story has a comment headed `## Chosen design`. Meanwhile give a worker
-  the PRD's other ready stories one by one. When there is no designer, tell
-  the developer how to start one.
+  before you give it out, also the open ones of a PRD. Until its body or a
+  comment has `## Chosen design`, it goes to a designer before any worker, and
+  no worker takes it, alone or as part of its PRD. Meanwhile give a worker the
+  PRD's other ready stories one by one. When there is no designer, tell the
+  developer how to start one.
 - Compare the `## Files` sections of the slices that would run at the
   same time. Two PRDs that change the same files go after each other, or
   to the same session.

@@ -101,14 +101,14 @@ check_criterion "it finds a designer session" \
 check_criterion "the designer gets the story before any worker" \
     "says 'goes to a designer before any worker' && says 'run \`skali:designer\`'"
 check_criterion "no worker takes it before the choice is in the story" \
-    "says 'No worker takes it, alone or as part of its PRD, until the story has a comment headed \`## Chosen design\`'"
+    "says 'Until its body or a comment has \`## Chosen design\`, it goes to a designer before any worker, and no worker takes it, alone or as part of its PRD.'"
 check_criterion "a designer gets one story at a time" "says 'Send a designer one story at a time'"
 # the worker that runs a whole PRD stops there by itself
 RUNNER="agents/issue-runner.md"
 check_criterion "issue-runner refuses a story whose design is not chosen" \
-    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the body has the line \`Design: needed\` and no comment is headed \`## Chosen design\`'"
+    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the body has the line \`Design: needed\` but no \`## Chosen design\` section, and no comment is headed \`## Chosen design\`'"
 check_criterion "issue-runner builds the chosen design" \
-    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'The newest comment headed \`## Chosen design\`'"
+    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the newest comment headed \`## Chosen design\`, else the \`## Chosen design\` section in the body'"
 for f in $SKILL $COMMAND; do
     check_criterion "$f may not edit files, merge or create" \
         "! grep '^allowed-tools:' $f | grep -qE 'Edit|Write|merge|create|story (move|pass|fail)|skali-work \*'"
