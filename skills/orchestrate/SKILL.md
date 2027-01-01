@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work queue list), Bash(skali-work question list), Bash(skali-work question view *), Bash(skali-work question add *), Bash(skali-work question answer *), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work handover set *), Bash(skali-work handover view), Bash(skali-work check hold), Bash(skali-work check wait), Bash(skali-work check release), Bash(skali-work queue list), Bash(skali-work question list), Bash(skali-work question view *), Bash(skali-work question add *), Bash(skali-work question answer *), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -24,7 +24,8 @@ while you are not looking. But read only what the question needs, and once:
 
 The start of the day is covered by `just up`, which the desk script
 runs in skali and skali-factory before it starts the desk. First read the
-record (`skali-work session list`) and the handover of the last day. Then
+record (`skali-work session list`) and the handover of the last day
+(`skali-work handover view`). Then
 ask each worker what it has open. Have one worker per repo run
 `skali-work check main`. Hand out no work until the machine is ready: when
 `just up` reports something as missing, tell the developer.
@@ -304,8 +305,9 @@ the merge. When you hear of a fault in one that is ready, turn it back with
 When the developer wants to stop for the day or to restart the sessions,
 wind them down: each one stops at a safe point, and the record says where.
 
-1. Give out no new work while you wind down. Then send each session one
-   message: stop. It goes to every session in ListAgents with "worker",
+1. Give out no new work while you wind down. Before the sessions are told,
+   run `skali-work check hold` first: no new check then starts on this machine.
+   Then send each session one message: stop. It goes to every session in ListAgents with "worker",
    "tester", "designer" or "questions" in its name. Ask it to start nothing
    new, to stop at a safe point, and to reply in one message: what it worked
    on, its branch and commit, whether all is pushed, and what is left, in
@@ -315,14 +317,21 @@ wind them down: each one stops at a safe point, and the record says where.
    record holds where each one stopped: the story or pull request it works
    on now, and `--next` with what comes after. A session with nothing left
    gets `skali-work session free`.
-3. When every session has replied, show the status with `skali:status`.
+3. When every session has replied, run `skali-work check wait`, once and with
+   `run_in_background`, since it has no timeout: you are woken when no check
+   runs on this machine any more. Then show the status with `skali:status`.
    Below it, list what stopped half-way, such as a check that was cut off
-   before its result, and each session that did not reply. Then tell the
-   developer that the sessions can be closed: in the skali desk, run
-   `skali-desk --stop`, which exits each Claude when it is idle; otherwise
-   they close the shells. Never close a session yourself.
+   before its result, and each session that did not reply.
+4. End with the handover, which holds what the record does not: what stopped
+   half-way, what waits on the developer and what comes first next day. Write
+   it with `skali-work handover set --body-file /dev/stdin <<'END'`, the text
+   and a line `END`; it replaces the last one. Then tell the developer that the
+   sessions can be closed: in the skali desk, run `skali-desk --stop`, which
+   exits each Claude when it is idle; otherwise they close the shells. Never
+   close a session yourself.
 
-After the restart, go through step 1. For each session's work, read the
-comment headed `## Stopped` on its story with `skali-work story view`. Send
-each session the same work again, with what was left: a check that was cut
+After the restart, run `skali-work check release` first: until then `pr check`
+and `check main` are refused. Then go through step 1. For each session's work,
+read the comment headed `## Stopped` on its story with `skali-work story view`.
+Send each session the same work again, with what was left: a check that was cut
 off runs again.

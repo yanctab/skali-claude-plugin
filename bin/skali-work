@@ -58,6 +58,8 @@
 #                                              "ready" and it fails, they exit
 #                                              with 5 and write nothing, too
 #   skali-work check release                   lifts the hold
+#   skali-work handover set --body-file <f>    replaces the handover of the day
+#   skali-work handover view                   prints it
 #   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests by repo, as a table
 #   skali-work question list                   the open questions to the developer
@@ -141,6 +143,10 @@
 # the table. Its PRD is that of the story, or of the story that the pull
 # request is for, on Gitea by its "For <plan>#<number>" line: the feature
 # there, the issue under "## Parent" on GitHub.
+#
+# "handover set" keeps what the orchestrating session writes down when the day
+# winds down, in handover.md beside sessions.json. There is one handover: each
+# "set" replaces it. "handover view" says "No handover." when none was written.
 #
 # "queue list" shows the open pull requests of every repo of the organisation,
 # grouped by repo, with their checks and conflicts as "pr view" gives them.
@@ -1392,9 +1398,30 @@ question_list() {
 sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
 checks_dir="${sessions_file%/*}/checks"
 hold_file="${sessions_file%/*}/checks.hold"
+handover_file="${sessions_file%/*}/handover.md"
 pull_url='^https?://[^ ]+/pulls?/[0-9]+/?$'
 # the line of a pull request that names its story on Gitea
 for_line=$'(^|\n)For ([^ #]+/plan)#([0-9]+)($|\n)'
+
+set_handover() { # --body-file <f>
+    [[ $# -eq 2 && "$1" == --body-file ]] || usage
+    [[ -r "$2" ]] || fail "--body-file is missing, or the file cannot be read. Nothing was done." 2
+    local new
+    mkdir -p "${handover_file%/*}"
+    new="$(mktemp "$handover_file.XXXXXX")"
+    # read once, so that a pipe works too
+    cat "$2" > "$new"
+    if ! grep -q '[^[:space:]]' "$new"; then
+        rm -f "$new"
+        fail "the body file is empty: $2. Nothing was done." 2
+    fi
+    mv "$new" "$handover_file"
+    echo "Handover written."
+}
+view_handover() {
+    [[ -e "$handover_file" ]] || { echo "No handover."; return; }
+    cat "$handover_file"
+}
 
 # Prints the address of a story, from its number or address.
 story_url() { # <ref>
@@ -1768,7 +1795,7 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create" | *" list" | "check main" | "check running" | "check wait" | "check hold" | "check release") ;;
+    where | *" create" | *" list" | "check main" | "check running" | "check wait" | "check hold" | "check release" | "handover view") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
@@ -1781,6 +1808,8 @@ case "$service $command" in
     *" check wait") wait_checks ;;
     *" check hold") hold_checks ;;
     *" check release") release_checks ;;
+    *" handover set") set_handover "$@" ;;
+    *" handover view") view_handover ;;
 
     "github kind")
         gh issue view "$1" --json title --jq '(if .title | startswith("PRD:") then "feature" else "story" end) + "\t" + .title'
