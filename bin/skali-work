@@ -49,6 +49,10 @@
 #   skali-work session free <name>             clears it
 #   skali-work check main                      lint and test main's newest commit
 #   skali-work check running                   the checks running on this machine
+#   skali-work check hold                      no check starts on this machine:
+#                                              "pr check" and "check main" exit
+#                                              with 4 and write nothing
+#   skali-work check release                   lifts the hold
 #   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests by repo, as a table
 #   skali-work question list                   the open questions to the developer
@@ -823,6 +827,15 @@ register_check() {
     # in one step: "check running" never reads half a file
     mv "$checks_dir/.$$" "$checks_dir/$$.json"
 }
+hold_checks() { # a file, so that it stays when this process has exited
+    mkdir -p "${hold_file%/*}"
+    touch "$hold_file"
+    echo "Checks are held."
+}
+release_checks() {
+    rm -f "$hold_file"
+    echo "Checks are released."
+}
 list_checks() {
     local entry pid rows=""
     for entry in "$checks_dir"/*.json; do
@@ -837,6 +850,8 @@ list_checks() {
 }
 open_check() { # "pending" on the commit, and main in a folder of its own
     register_check
+    # after it is listed: whoever holds and then lists misses no check
+    [[ ! -e "$hold_file" ]] || fail "checks are held: nothing was checked. 'skali-work check release' lifts the hold" 4
     check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
@@ -1340,6 +1355,7 @@ question_list() {
 
 sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
 checks_dir="${sessions_file%/*}/checks"
+hold_file="${sessions_file%/*}/checks.hold"
 pull_url='^https?://[^ ]+/pulls?/[0-9]+/?$'
 # the line of a pull request that names its story on Gitea
 for_line=$'(^|\n)For ([^ #]+/plan)#([0-9]+)($|\n)'
@@ -1716,7 +1732,7 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create" | *" list" | "check main" | "check running") ;;
+    where | *" create" | *" list" | "check main" | "check running" | "check hold" | "check release") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
@@ -1726,6 +1742,8 @@ case "$service $command" in
     "github check main") fail "on GitHub its CI checks main" 2 ;;
     "gitea check main") gitea_check_main ;;
     *" check running") list_checks ;;
+    *" check hold") hold_checks ;;
+    *" check release") release_checks ;;
 
     "github kind")
         gh issue view "$1" --json title --jq '(if .title | startswith("PRD:") then "feature" else "story" end) + "\t" + .title'

@@ -214,6 +214,9 @@ check_criterion "the usage text describes check main" \
     '"$ROOT/bin/skali-work" 2>&1 | grep -q "^skali-work check main  *[a-z]"'
 check_criterion "and so does the README" 'grep -q "skali-work check main" "$ROOT/README.md"'
 check_criterion "the README describes check running" 'grep -q "skali-work check running" "$ROOT/README.md"'
+check_criterion "and hold, release and the exit code" \
+    'grep -q "skali-work check hold" "$ROOT/README.md" && grep -q "skali-work check release" "$ROOT/README.md" &&
+     grep -q "exit with 4" "$ROOT/README.md"'
 
 # check running
 header=$'| Pid | Repo | Commit |\n|---|---|---|'
@@ -262,6 +265,25 @@ killed() { # a check main in the other clone, whose process is killed
 }
 check_criterion "a check whose process is gone is not listed" 'killed'
 unset KILL_CHECK TMPDIR
+
+# check hold
+export XDG_DATA_HOME="$WORK/held"
+refused_as_held() { # <skali-work arguments>...: with its own code, and no status
+    local code=0
+    work "$@" || code=$?
+    [ "$code" -eq 4 ] && grep -q "checks are held" "$WORK/notes" && [ ! -s "$WORK/statuses" ]
+}
+work check hold > /dev/null || true
+check_criterion "a held pr check says so, exits with 4 and writes no status" 'refused_as_held pr check "$url"'
+check_criterion "and so does check main" 'refused_as_held check main'
+export XDG_DATA_HOME="$WORK/stays"
+# in a session of its own, which is gone when the check starts
+(cd "$WORK/repo" && setsid --wait env PATH="$WORK/bin:$PATH" "$ROOT/bin/skali-work" check hold > /dev/null)
+check_criterion "the hold stays after the process that set it has exited" 'refused_as_held check main'
+work check release > /dev/null || true
+check_criterion "after check release a pr check runs again" 'passing'
+check_criterion "and so does check main" 'main_passing'
+export XDG_DATA_HOME="$WORK/data" # not held
 
 # last, since it moves main
 "$REAL_GIT" init -q -b main "$WORK/part"

@@ -467,6 +467,15 @@ and `check main`. Each check registers itself in the `checks/` folder beside
 check that was killed cannot do that, and is left out because its process is
 gone. A check that still waits for the lock of its clone is not listed yet.
 
+`skali-work check hold` holds the checks of the whole machine, as while the
+day winds down, and `skali-work check release` lifts the hold. While it is set,
+`pr check` and `check main` say that checks are held, exit with 4 and write
+nothing on the commit. 4 is apart from a failed check (1) and from the exit
+code of `pr ready` when a pull request is not ready (3). The hold is the file
+`checks.hold` beside `sessions.json`, so it stays when the session that set it
+has exited, until it is released. A check that already runs goes on. One that
+waits for the lock of its clone is refused when it gets the lock.
+
 Both checks write "stopped" when Ctrl-C, `SIGTERM` or `SIGHUP` stops them. When
 Esc interrupts a session, Claude Code (seen in 2.1.358) sends `SIGTERM` to the
 process group of the command in the foreground, and `SIGKILL` about 1.5 s
