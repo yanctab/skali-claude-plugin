@@ -123,12 +123,28 @@ check_criterion "it records each reply" \
     "says 'record it with \`skali-work session set\`, so that the record holds where each one stopped'"
 check_criterion "it says when the desk can be closed, and not before" \
     "says 'run \`skali-desk --stop\`' && says 'Never close a session yourself.'"
+# the "Winding down" section alone, on one line
+winding() { sed -n '/^## Winding down/,$p' "$SKILL" | tr -s '\n ' ' '; }
+# whether the first phrase stands in that section, before the second
+before() { winding | grep -qF -- "$1" && winding | sed "s/$2.*//" | grep -qF -- "$1"; }
+allowed() { for f in $SKILL $COMMAND; do grep '^allowed-tools:' $f | grep -qF -- "Bash($1)" || return 1; done; }
+check_criterion "winding down holds the checks first, before the sessions are sent stop" \
+    "before 'run \`skali-work check hold\` first' 'send each session one message: stop.' && allowed 'skali-work check hold'"
+check_criterion "it waits for the running checks before it says the sessions can be closed" \
+    "before 'run \`skali-work check wait\`' 'tell the developer that the sessions can be closed' && allowed 'skali-work check wait'"
+check_criterion "winding down ends with writing down the handover" \
+    "before '4. End with the handover' 'tell the developer that the sessions can be closed' &&
+     winding | grep -qF 'skali-work handover set --body-file /dev/stdin' &&
+     ! sed -n '/^4\. End with the handover/,\$p' $SKILL | tail -n +2 | grep -q '^[0-9]\. ' && allowed 'skali-work handover set *'"
+check_criterion "after the restart it releases the hold" \
+    "before 'After the restart, run \`skali-work check release\`' 'go through step 1' && allowed 'skali-work check release'"
 check_criterion "after a restart it reads where the sessions stopped" \
     "says 'the comment headed \`## Stopped\`'"
 check_criterion "the start of the day is covered by just up from the desk script" \
     "says 'The start of the day is covered by \`just up\`, which the desk script runs'"
 check_criterion "at the start it reads the record and the handover first" \
-    "says 'First read the record (\`skali-work session list\`) and the handover'"
+    "says 'First read the record (\`skali-work session list\`) and the handover of the last day (\`skali-work handover view\`)' &&
+     allowed 'skali-work handover view'"
 check_criterion "at the start it asks each worker what it has open" \
     "says 'Then ask each worker what it has open'"
 check_criterion "at the start one worker per repo checks main" \

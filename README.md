@@ -121,13 +121,21 @@ Gitea or GitHub, and a story or pull request that does not exist. The record is 
 GitHub or Gitea: all agents use one account there, so it cannot tell the
 sessions apart.
 
+What the record does not hold is the handover: what stopped half-way, what waits
+on you and what comes first the next day. `skali-work handover set --body-file
+<f>` writes it (`/dev/stdin` works), and `skali-work handover view` prints it, or
+"No handover.". It is one file, `handover.md` beside `sessions.json`, which each
+`set` replaces.
+
 To stop for the day or to restart the sessions, ask it to wind them down. It
-sends every session one stop message, and gives out no new work. Each one stops
-at a safe point and pushes its commits. A worker writes where it stopped on
-its story, in a comment headed `## Stopped`. The orchestrating session records
-each reply, and tells you when all have replied. Then you close them; in the
-skali desk, with `skali-desk --stop`. After the restart it reads those comments
-and sends each session the same work again.
+holds the checks (`skali-work check hold`), sends every session one stop message,
+and gives out no new work. Each one stops at a safe point and pushes its commits.
+A worker writes where it stopped on its story, in a comment headed
+`## Stopped`. The orchestrating session records each reply, waits for the running
+checks (`skali-work check wait`), writes the handover and tells you that the
+sessions can be closed. Then you close them; in the skali desk, with
+`skali-desk --stop`. After the restart it releases the hold (`skali-work check
+release`), reads those comments and sends each session the same work again.
 
 **`/skali:list-sessions`** shows that record as one table: Session, PRD, Now, State and Next.
 A session with several pieces of current work has one row for each piece of work,
