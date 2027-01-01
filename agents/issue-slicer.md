@@ -52,8 +52,10 @@ skali-work feature view <number-or-URL>
 ```
 
 Parse the PRD sections (Problem Statement, Solution, User Stories,
-Implementation Decisions, Testing Decisions, Out of Scope, Further
-Notes). If it does not look PRD-shaped, stop and report.
+Implementation Decisions, Testing Decisions, Test plan, Chosen design, Out
+of Scope, Further Notes). If it does not look PRD-shaped, stop and report.
+Read its `## Chosen design`, when it has one: how the screens look, as the
+developer chose it. Not every PRD has one.
 
 ### 2. Explore the codebase
 
@@ -91,18 +93,24 @@ Break the PRD into tracer-bullet slices. For each slice, capture:
 - **Files** — approximate file paths this slice is expected to touch,
   each with a one-line description of the likely change; mark new
   files with `(create)`. These are refined in the Enrich pass.
-- **Design** — `Design: needed`, or nothing. Mark `Design: needed` on each
-  story or bug slice that makes or changes a user interface: what a person
-  sees on a screen. A designer session settles how it looks before any worker
-  builds it. A slice that changes nothing a person sees gets no mark, and
-  neither does a test slice.
+- **Design** — `design copied`, `design needed`, or nothing. Give one of the
+  two for each story or bug slice that makes or changes a user interface: what
+  a person sees on a screen.
+  - `design copied`: the chosen design covers its screen. It gets no mark.
+  - `design needed`: the chosen design does not cover its screen, or only part
+    of it, or the PRD has none. Mark it `Design: needed`: a designer session
+    settles how it looks before any worker builds it.
+
+  A slice that changes nothing a person sees gets nothing, and neither does a
+  test slice.
 
 - **To decide first** — the choices you already see that the acceptance
   criteria will leave open and that would change what gets built, one line
   each with the options; or nothing. Do not answer them and do not go looking
   for more: issue-runner asks the developer before it builds.
 
-Return the breakdown as a numbered list. Below the list, name the slices
+Return the breakdown as a numbered list. Each such slice in the list shows
+`design copied` or `design needed`. Below the list, name the slices
 marked `Design: needed`, and say that the developer confirms or removes each
 mark before filing; say so too when no slice is marked. Do not file any
 issues.
@@ -111,7 +119,8 @@ issues.
 
 Apply the developer's revision notes to the breakdown (merge slices,
 split slices, adjust HITL/AFK, confirm or remove `Design: needed` marks,
-fix dependencies). Re-check that each
+fix dependencies). A slice whose mark is removed no longer shows `design
+needed`, and a marked slice is never `design copied`. Re-check that each
 slice still traces to user stories. Return the updated breakdown in
 the same shape as step 3.
 
@@ -141,7 +150,8 @@ slice's title and its Files list:
 
 Update each slice's Files field with the enriched per-file output. Keep the
 `Design: needed` marks exactly as approved, also when the files suggest
-otherwise: the developer has not seen a new one.
+otherwise: the developer has not seen a new one. Keep each `design copied` and
+`design needed` as approved too.
 Return the enriched breakdown.
 
 ### 6. File the issues
@@ -208,7 +218,11 @@ every other body. For a
 slice with a confirmed mark, add the line `Design: needed` to the body, under
 What to build, on a line of its own with an empty line above it: the
 orchestrate skill and issue-runner look for that line. Leave the line out of
-every other body. Using
+every other body. For a
+slice with `design copied`, run the command of step 1 again and copy from its
+`## Chosen design`: add a section `## Chosen design` to the body, after the
+acceptance criteria, with the parts of the design for that slice's screen, as
+they stand. Leave this section out of every other body. Using
 `mktemp` with the `slice-<N>` template fragment ensures concurrent
 `issue-slicer` invocations do not collide on a shared temp file. It makes a
 directory, so that the body file does not exist before: the Write tool refuses
