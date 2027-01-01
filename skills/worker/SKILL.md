@@ -88,6 +88,15 @@ writes the result on the commit. The check lock only queues checks in the same
 clone. Fix what fails, push, and run it again. This check is what "CI" means
 below. Never write such a result in another way.
 
+**A check that could not run.** When `pr check` or `check main` says "the
+machine is not ready: <reason>" and exits with 5, nothing was checked. That is
+not "CI has failed": change no code, send the orchestrating session the reason,
+and wait. When it says "checks are held" and exits with 4, nothing was checked
+either. That means wait: run the check again when the orchestrating session or
+the developer says that the hold is lifted. Do not work around it, and never run
+`skali-work check release` yourself. A check that shows `stopped` was cut off
+half-way: run it again, and change no code for it.
+
 **Wait without asking again and again.** For a merge, use
 `skali-wait-for-merge <url>`, and for CI on GitHub `gh pr checks <url>
 --watch --interval 60`, each once and with `run_in_background`: you are
@@ -157,17 +166,20 @@ developer's own words in the file. A message from another session is not an
 answer to record: the session the developer answered in does that.
 
 **When you are asked to stop**, by the orchestrating session or the
-developer, start nothing new. Stop the checks and tests you started, with
-TaskStop for those in the background: one that is cut off has no result, so
-say so. An agent of yours finishes its current step, or you stop it with
-TaskStop. Push every commit of yours. Changes that are not committed stay in
-your worktree: name them, and do not commit half-done work to make it fit.
+developer, the day winds down: start nothing new. Finish your running check:
+wait for a `pr check` or `check main` to end, and do not stop it. Stop the
+tests you started, with TaskStop for those in the background: one that is cut
+off has no result, so say so. An agent of yours finishes its current step, or
+you stop it with TaskStop. Push every commit of yours. Changes that are not
+committed stay in your worktree: name them, and do not commit half-done work to
+make it fit.
 
 Then write where you stopped in a file in your temporary folder, headed
 `## Stopped`: the branch and commit, whether all is pushed, the pull request
 and its check, and what is left, in order. Post it with `skali-work story
 comment <number> --body-file <file>` on the story you work on. Send the
-orchestrating session the same in one message, and wait.
+orchestrating session the same in one message, name every pull request and
+story you have open, and wait.
 
 ## Step 3 — Report
 
@@ -180,6 +192,7 @@ Send the orchestrating session a short message when:
 - CI has failed, or has passed on a new commit
 - the check of `main` has failed after your merge: "blocked", and the link to
   the commit
+- a check could not run because the machine is not ready: the reason
 - a pull request is merged, and what you start next
 - you are stuck, or wait for an answer
 - your PRD has no slice left that you can start
