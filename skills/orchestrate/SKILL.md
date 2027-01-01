@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: Keep track of the open PRDs and spread them over the developer's Claude sessions, one PRD per session. Plans and coordinates; does not implement.
-allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work queue list), Bash(skali-work question list), Bash(skali-work question view *), Bash(skali-work question add *), Bash(skali-work question answer *), Bash(git fetch *), Bash(git worktree list)
+allowed-tools: Read, Glob, Grep, Skill, ListAgents, SendMessage, Bash(skali-work where), Bash(skali-work feature list), Bash(skali-work feature view *), Bash(skali-work feature stories *), Bash(skali-work story view *), Bash(skali-work pr list), Bash(skali-work pr view *), Bash(skali-work pr ready *), Bash(skali-work pr draft *), Bash(skali-work session set *), Bash(skali-work session free *), Bash(skali-work session list), Bash(skali-work handover set *), Bash(skali-work handover view), Bash(skali-work check hold), Bash(skali-work check wait), Bash(skali-work check release), Bash(skali-work queue list), Bash(skali-work question list), Bash(skali-work question view *), Bash(skali-work question add *), Bash(skali-work question answer *), Bash(git fetch *), Bash(git worktree list)
 ---
 
 # Orchestrate
@@ -21,6 +21,14 @@ while you are not looking. But read only what the question needs, and once:
 - Never check in a loop, on a timer or with `sleep`, for CI, a merge or a
   session. The sessions write to you when something has changed; end your
   turn and wait for that.
+
+The start of the day is covered by `just up`, which the desk script
+runs in skali and skali-factory before it starts the desk. First read the
+record (`skali-work session list`) and the handover of the last day
+(`skali-work handover view`). Then
+ask each worker what it has open. Have one worker per repo run
+`skali-work check main`. Hand out no work until the machine is ready: when
+`just up` reports something as missing, tell the developer.
 
 After a restart, read `skali-work session list` first: it is the record of
 what you gave each session, with the state of that work now. It is a file
@@ -93,11 +101,11 @@ belongs to before you name it.
   `test` is a manual test: give it to a tester, never to a worker.
 - A story whose text has the line `Design: needed` needs design work. The
   lists do not show it, so read each story with `skali-work story view`
-  before you give it out, also the open ones of a PRD. It goes to a designer
-  before any worker. No worker takes it, alone or as part of its PRD, until
-  the story has a comment headed `## Chosen design`. Meanwhile give a worker
-  the PRD's other ready stories one by one. When there is no designer, tell
-  the developer how to start one.
+  before you give it out, also the open ones of a PRD. Until its body or a
+  comment has `## Chosen design`, it goes to a designer before any worker, and
+  no worker takes it, alone or as part of its PRD. Meanwhile give a worker the
+  PRD's other ready stories one by one. When there is no designer, tell the
+  developer how to start one.
 - Compare the `## Files` sections of the slices that would run at the
   same time. Two PRDs that change the same files go after each other, or
   to the same session.
@@ -254,8 +262,9 @@ the first is not true. Never go around that.
 
 On Gitea there is no CI: the worker runs `skali-work pr check <url>`, which
 lints and tests the pull request together with the latest `main`. When
-`checks` is `none`, ask the worker to run it. A check that passed stays
-passed when other pull requests are merged: do not ask for a new one then.
+`checks` is `not-run` or `stopped`, ask the worker to run it. A check that
+passed stays passed when other pull requests are merged: do not ask for a new
+one then.
 
 Drafts can be checked and marked ready in parallel, and a merge does not make
 the check of another draft outdated. Checks are per repo: nothing in one repo
@@ -281,6 +290,16 @@ the commit and what was not verified, which is what the tester tries after
 the merge. When you hear of a fault in one that is ready, turn it back with
 `skali-work pr draft <url>` and tell the developer.
 
+**The marketplace bump.** A merge in the plugin, `skali-claude-plugin`, reaches
+the sessions only after the marketplace moves its pin. After plugin merges, have
+one bump pull request opened for all plugin merges since the last bump: ask a
+worker with a clone of the marketplace to open it. Ask for it when no plugin
+pull request that is ready waits to be merged, and at the latest before you wind
+down. While a bump is open, ask for no second one: a later merge goes into the
+open one. The bump is for no story. It is a draft that you mark ready like any
+other. After its merge the developer runs `just update` in the marketplace folder
+and reloads the plugins: say so when you give them the link.
+
 - A PRD whose slices are all closed can be closed after the tester's
   round, when its faults are fixed or have an issue: ask the developer.
   On Gitea, its work then goes to GitHub: load `skali:sync` with the PRD. You
@@ -296,8 +315,9 @@ the merge. When you hear of a fault in one that is ready, turn it back with
 When the developer wants to stop for the day or to restart the sessions,
 wind them down: each one stops at a safe point, and the record says where.
 
-1. Give out no new work while you wind down. Then send each session one
-   message: stop. It goes to every session in ListAgents with "worker",
+1. Give out no new work while you wind down. Before the sessions are told,
+   run `skali-work check hold` first: no new check then starts on this machine.
+   Then send each session one message: stop. It goes to every session in ListAgents with "worker",
    "tester", "designer" or "questions" in its name. Ask it to start nothing
    new, to stop at a safe point, and to reply in one message: what it worked
    on, its branch and commit, whether all is pushed, and what is left, in
@@ -307,14 +327,21 @@ wind them down: each one stops at a safe point, and the record says where.
    record holds where each one stopped: the story or pull request it works
    on now, and `--next` with what comes after. A session with nothing left
    gets `skali-work session free`.
-3. When every session has replied, show the status with `skali:status`.
+3. When every session has replied, run `skali-work check wait`, once and with
+   `run_in_background`, since it has no timeout: you are woken when no check
+   runs on this machine any more. Then show the status with `skali:status`.
    Below it, list what stopped half-way, such as a check that was cut off
-   before its result, and each session that did not reply. Then tell the
-   developer that the sessions can be closed: in the skali desk, run
-   `skali-desk --stop`, which exits each Claude when it is idle; otherwise
-   they close the shells. Never close a session yourself.
+   before its result, and each session that did not reply.
+4. End with the handover, which holds what the record does not: what stopped
+   half-way, what waits on the developer and what comes first next day. Write
+   it with `skali-work handover set --body-file /dev/stdin <<'END'`, the text
+   and a line `END`; it replaces the last one. Then tell the developer that the
+   sessions can be closed: in the skali desk, run `skali-desk --stop`, which
+   exits each Claude when it is idle; otherwise they close the shells. Never
+   close a session yourself.
 
-After the restart, go through step 1. For each session's work, read the
-comment headed `## Stopped` on its story with `skali-work story view`. Send
-each session the same work again, with what was left: a check that was cut
+After the restart, run `skali-work check release` first: until then `pr check`
+and `check main` are refused. Then go through step 1. For each session's work,
+read the comment headed `## Stopped` on its story with `skali-work story view`.
+Send each session the same work again, with what was left: a check that was cut
 off runs again.

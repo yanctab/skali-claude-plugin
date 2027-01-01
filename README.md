@@ -64,6 +64,12 @@ justfile                imports skali/skali.just
 /skali:init-variant → /skali:new-tile → /skali:prd-to-issues → /skali:execute <issue>
 ```
 
+An idea that is not a PRD yet is explored first and then planned:
+
+```
+/skali:prototype → /skali:planning-session → /skali:execute <issue>
+```
+
 **`/skali:init-variant`** runs inside a new variant repo. It adds skali as
 a submodule pinned to a version, checks that this skali version has the
 places a variant hooks into (`skali/skali.just`, `skali/tiles/`), writes
@@ -77,7 +83,7 @@ and files it (see [GitHub or Gitea](#github-or-gitea)); no code changes. It work
 `/skali:new-prd`, but the subject is one tile. The tile-researcher
 subagent reads the module contract and the existing tiles, shows you a
 tile sketch to confirm, then drafts the PRD. A tile PRD has the same
-seven sections as any PRD, plus the tile spec inside Implementation
+eight sections as any PRD, plus the tile spec inside Implementation
 Decisions: Tile, Actions and permissions, Data, API, Jobs, Settings,
 Pages, MCP. The tile spec later becomes the tile's `README.md`. The id
 is checked first: it must be a slug and must not clash with a tile in
@@ -89,12 +95,33 @@ Gitea](#github-or-gitea)); no code changes.
 Without an argument it researches the codebase through the
 prd-researcher subagent, shows you a module sketch to confirm, then
 drafts and files the PRD. With a `.md` file it validates the required
-sections and files it directly.
+sections and files it directly. Every PRD needs a `## Test plan`, the
+scenarios a person tries when the work is done; a file without one is
+refused. `## Chosen design` is there only when a design was chosen.
 
-**`/skali:planning-session <topic>`** interviews you about a plan until it
-is settled. It then files the PRD with `new-prd` and goes on to
-`prd-to-issues` by itself, so you do not type those commands. You still
-approve the slices before they are filed.
+**`/skali:prototype [topic]`** explores an idea with you before it is planned.
+It loads the `frontend-design:frontend-design` skill and stops when that plugin
+is missing. Without a topic it waits for you to start. It asks one question at
+a time, each with its recommended answer, and shows the solution on a private
+artifact page: for a screen, one rough option early and 2–3 options once the
+question is about layout, made by the same method as the designer's
+prototypes; with no screen, a mock of the behaviour, such as terminal output,
+a state diagram or example requests and answers. It writes the brief
+`./prototype.md` and asks whether to start planning from it; on your yes it
+loads the planning session, in the same session. It changes no code, commits
+nothing and files nothing.
+
+**`/skali:planning-session [topic | ./prototype.md]`** interviews you about a
+plan until it is settled, in rounds: every question that can be asked now,
+numbered, each with a recommendation that "yes" accepts, while sub-agents look
+up the facts. With the brief of a prototype, also in a later session, it does
+not ask again what the brief decides, asks its open questions in the first
+round, and copies its chosen design into the PRD.
+It writes `./prd.md`, with a `## Test plan` whose scenarios each say whether a
+tester or you, by hand, run them. It stops on `./prd.md` with a summary and
+what it assumed without asking. After your yes it files the PRD with `new-prd`
+and goes on to `prd-to-issues` by itself, so you do not type those commands.
+You still approve the slices before they are filed.
 
 **`/skali:orchestrate`** makes a session keep the overview of the open PRDs
 and your other Claude sessions. It proposes which session takes which
@@ -121,13 +148,21 @@ Gitea or GitHub, and a story or pull request that does not exist. The record is 
 GitHub or Gitea: all agents use one account there, so it cannot tell the
 sessions apart.
 
+What the record does not hold is the handover: what stopped half-way, what waits
+on you and what comes first the next day. `skali-work handover set --body-file
+<f>` writes it (`/dev/stdin` works), and `skali-work handover view` prints it, or
+"No handover.". It is one file, `handover.md` beside `sessions.json`, which each
+`set` replaces.
+
 To stop for the day or to restart the sessions, ask it to wind them down. It
-sends every session one stop message, and gives out no new work. Each one stops
-at a safe point and pushes its commits. A worker writes where it stopped on
-its story, in a comment headed `## Stopped`. The orchestrating session records
-each reply, and tells you when all have replied. Then you close them; in the
-skali desk, with `skali-desk --stop`. After the restart it reads those comments
-and sends each session the same work again.
+holds the checks (`skali-work check hold`), sends every session one stop message,
+and gives out no new work. Each one stops at a safe point and pushes its commits.
+A worker writes where it stopped on its story, in a comment headed
+`## Stopped`. The orchestrating session records each reply, waits for the running
+checks (`skali-work check wait`), writes the handover and tells you that the
+sessions can be closed. Then you close them; in the skali desk, with
+`skali-desk --stop`. After the restart it releases the hold (`skali-work check
+release`), reads those comments and sends each session the same work again.
 
 **`/skali:list-sessions`** shows that record as one table: Session, PRD, Now, State and Next.
 A session with several pieces of current work has one row for each piece of work,
@@ -179,7 +214,7 @@ question list` and `question view <id>` are what the skill runs.
 
 **`/skali:list-queue`** shows the open pull requests as one table: `skali-work
 queue list` gives those of the organisation, grouped by repo, each with draft
-or ready, its check ("passed", "failed", "running" or "none", on GitHub its
+or ready, its check (see the outcomes below, on GitHub its
 CI) and its conflicts ("yes", "no" or "unknown"). Each repo also has a row
 "main" with the state of the check on main's newest commit. On Gitea,
 conflicts are known only for the repo of the clone you run it in. A repo does
@@ -285,9 +320,10 @@ starts with `PRD:`; on Gitea it is a feature.
 
 **`/skali:prd-to-issues <issue>`** breaks a PRD issue into
 implementation issues as vertical slices, each a narrow but complete
-path through every layer. It proposes the line `Design: needed` for each
-slice that makes or changes a user interface. You iterate on the breakdown,
-and you confirm or remove each mark. On approval each slice is filed as its
+path through every layer. It copies each slice's part of the PRD's
+`## Chosen design` into the slice, and proposes the line `Design: needed` for
+each slice whose screen the chosen design does not cover. You iterate on the
+breakdown, and you confirm or remove each mark. On approval each slice is filed as its
 own issue in dependency order, with the line in the confirmed ones only, so
 that a designer takes those before any worker. A slice where it already sees
 a choice that would change what gets built gets a section `## To decide first`,
@@ -430,6 +466,12 @@ you see it in the pull request. So both recipes must work in a fresh checkout
 of the repo. A draft can only be marked ready when that check passed on its
 newest commit and it still merges cleanly with `main`.
 
+`checks` in `skali-work pr view`, and the check in `skali-work queue list`, is
+one of `passed`, `running`, `failed`, `stopped` or `not-run`. `stopped` is a
+check that was stopped half-way, and `not-run` a commit that has no check. On
+GitHub it is the CI that counts, and it is never `stopped`: a cancelled run is
+`failed`. Only `passed` lets a pull request be marked ready.
+
 A passed check stays valid after other pull requests are merged, so it need not
 run again. Instead, `skali-work pr view` and `pr ready` probe for conflicts
 with the `main` of today: `git merge-tree --write-tree` merges in memory, on
@@ -454,6 +496,40 @@ failed, with the path of the log when it failed. It waits for the same lock as
 `pr check`, so one clone never runs two tests at once. It is for the worker
 whose pull request was merged, to run after the merge.
 
+Before either check writes "pending", it checks the machine. When the repo has
+a recipe `ready`, as `just ready` in skali for Docker and the local database,
+the check runs it first, in the clone you run the check in. When it fails,
+`pr check` and `check main` say "the machine is not ready:" and what the recipe
+printed, exit with 5 and write nothing on the commit, so that a missing
+database never shows as a fault of the code. 5 is apart from a failed check (1)
+and from held checks (4). A repo without that recipe, or a folder without a
+justfile, is checked without it.
+
+`skali-work check running` lists the checks that are running on the machine,
+across all clones and worktrees: the pid, repo and commit of each `pr check`
+and `check main`. Each check registers itself in the `checks/` folder beside
+`sessions.json` and takes itself off when it ends, also when it is stopped. A
+check that was killed cannot do that, and is left out because its process is
+gone: an entry holds the start time of the process beside its pid, so another
+process that got the pid later does not count. A check that still waits for the
+lock of its clone is not listed yet.
+
+`skali-work check wait` returns when no check on the machine is running any
+more, as before the sessions are stopped, and prints "No checks are running."
+It looks once a second. It does not wait for the entry of a killed check. It has
+no timeout: whoever started it stops it, and `check running` shows what is left.
+A check that waits for the lock of its clone is not waited for; to keep it from
+starting, run `check hold` first.
+
+`skali-work check hold` holds the checks of the whole machine, as while the
+day winds down, and `skali-work check release` lifts the hold. While it is set,
+`pr check` and `check main` say that checks are held, exit with 4 and write
+nothing on the commit. 4 is apart from a failed check (1) and from the exit
+code of `pr ready` when a pull request is not ready (3). The hold is the file
+`checks.hold` beside `sessions.json`, so it stays when the session that set it
+has exited, until it is released. A check that already runs goes on. One that
+waits for the lock of its clone is refused when it gets the lock.
+
 Both checks write "stopped" when Ctrl-C, `SIGTERM` or `SIGHUP` stops them. When
 Esc interrupts a session, Claude Code (seen in 2.1.358) sends `SIGTERM` to the
 process group of the command in the foreground, and `SIGKILL` about 1.5 s
@@ -466,10 +542,36 @@ Sessions wait without asking again and again. For a merge on GitHub,
 it asks, less and less often, up to every five minutes. The orchestrating
 session reads again when a session writes to it, never on a timer.
 
-These work on both: `planning-session`, `new-prd`, `new-tile`,
+These work on both: `prototype`, `planning-session`, `new-prd`, `new-tile`,
 `prd-to-issues`, `execute`, `pr-creator`, `list-prds`, `list-sessions`, `list-queue`, `status`,
 `open`, `orchestrate`, `worker`, `tester`, `designer`, `questions` and `review-pr`. The agent `ci-monitor` and `/skali:try`
 are for GitHub.
+
+### Is the installed plugin current
+
+`skali-work plugin probe` says whether the sessions run old skills. It is about
+your machine, so it runs from any folder, without a repo. It is for a developer
+who added the marketplace `yanctab-marketplace` as a folder: it compares the
+commit checked out in `plugins/skali-dev` of that folder with the commit that
+`main` of the marketplace pins there, as the folder's remote `origin` has it.
+It never asks for a login, in the terminal or in a window: no askpass program
+starts, and ssh runs in batch mode. A login that git has stored, or an SSH key
+that needs no asking, is used as usual.
+It prints one line:
+
+| Answer | What it means |
+|---|---|
+| `matches` | the checkout is at the pin |
+| `behind: run <command>` | the pin has commits that the checkout does not: run the command, `just update` in the marketplace folder, then restart the sessions or run `/reload-plugins` in each |
+| `ahead: the marketplace needs a bump` | the checkout has all of the pin and more, so no command: `just update` would take it back |
+| `cannot tell` | there is no such folder or no plugin checked out in it, or the marketplace's `main` cannot be read, as without network or when the remote asks for a login |
+
+It always exits 0. Why it cannot tell, when git or `jq` say it, is on stderr. It
+gives up on a remote that does not answer. It fetches that `main` into the
+folder's clone and changes no branch or file there. A merge in the plugin that no
+bump has pinned yet does not count as behind. The record of marketplaces is
+`~/.claude/plugins/known_marketplaces.json`, or
+`$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json` when that is set.
 
 ### One folder for a project
 
@@ -811,13 +913,14 @@ To use a change before you merge it, in a repo with the recipe `try`:
 | Command | Description |
 |---|---|
 | `/skali:init-variant` | Hook a variant repo up to skali: submodule, variant file, tiles folder, justfile, CI, agent rules |
-| `/skali:planning-session <topic>` | Interview you about a plan until it is settled, then file it as a PRD and break it into slices |
+| `/skali:prototype [topic]` | Explore an idea one question at a time with a private page that shows the solution, write the brief `./prototype.md`, and go on to planning on your yes |
+| `/skali:planning-session [topic \| ./prototype.md]` | Interview you in rounds until a plan is settled, write a PRD with a test plan, and on your yes file it and break it into slices |
 | `/skali:orchestrate` | Keep track of the open PRDs and spread them over your Claude sessions, one PRD per session |
 | `/skali:worker [session]` | Make this session a worker for the orchestrating session: it executes the PRD or issue it is given and reports back |
 | `/skali:designer [session]` | Make this session a designer: prototypes of a story's screen to choose from, and the choice written into the story |
 | `/skali:questions [session]` | Make this session the questions session: you answer the open questions there, one at a time |
 | `/skali:tester [pull request]` | Try a pull request, `main` or a running skali in a browser and on the command line, and report |
-| `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the seven PRD sections plus the tile spec) and file it as a GitHub issue |
+| `/skali:new-tile [id \| file.md]` | Capture a new tile as a tile PRD (the eight PRD sections plus the tile spec) and file it as a GitHub issue |
 | `/skali:new-prd [file.md]` | Synthesise a PRD from the conversation and the codebase, or validate and file a written one |
 | `/skali:list-prds` | List the open PRDs of the current repo's organisation, on GitHub or Gitea, with how many stories each has and where they are |
 | `/skali:list-sessions` | Show what each of your Claude sessions works on, its state and what comes next, as one table |

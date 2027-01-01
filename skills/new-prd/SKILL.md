@@ -33,8 +33,19 @@ Use the Read tool to load the entire file content from the provided path.
 
 ### Step 2.2 — Validate required sections
 
-Check that the file contains all seven required section headings (case-sensitive, must be exact).
-See `.claude/prd-template.md` for the required structure.
+Check that the file contains all eight required section headings (case-sensitive, must be exact):
+
+- `## Problem Statement`
+- `## Solution`
+- `## User Stories`
+- `## Implementation Decisions`
+- `## Testing Decisions`
+- `## Test plan`
+- `## Out of Scope`
+- `## Further Notes`
+
+`## Chosen design` is optional: a PRD has it only when a design was chosen.
+See `.claude/prd-template.md` for what each section holds.
 
 If any section is missing:
 - List the missing sections to the user

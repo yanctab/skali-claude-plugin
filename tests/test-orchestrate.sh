@@ -29,7 +29,7 @@ check_criterion "it does not check in a loop, and reads only what it needs" \
 check_criterion "it reads the slices of one PRD, never of all" "says 'never for all of them'"
 check_criterion "it never calls gh, which a repo on Gitea refuses" "! grep -qE '\bgh (pr|issue)\b' $SKILL $COMMAND"
 check_criterion "without CI the worker runs the check" \
-    "says 'When \`checks\` is \`none\`, ask the worker to run it.'"
+    "says 'When \`checks\` is \`not-run\` or \`stopped\`, ask the worker to run it.'"
 check_criterion "no new check after another merge, and no one draft at a time" \
     "says 'A check that passed stays passed when other pull requests are merged' &&
      ! says 'Do one draft at a time' && ! says 'outdated\`'"
@@ -101,14 +101,14 @@ check_criterion "it finds a designer session" \
 check_criterion "the designer gets the story before any worker" \
     "says 'goes to a designer before any worker' && says 'run \`skali:designer\`'"
 check_criterion "no worker takes it before the choice is in the story" \
-    "says 'No worker takes it, alone or as part of its PRD, until the story has a comment headed \`## Chosen design\`'"
+    "says 'Until its body or a comment has \`## Chosen design\`, it goes to a designer before any worker, and no worker takes it, alone or as part of its PRD.'"
 check_criterion "a designer gets one story at a time" "says 'Send a designer one story at a time'"
 # the worker that runs a whole PRD stops there by itself
 RUNNER="agents/issue-runner.md"
 check_criterion "issue-runner refuses a story whose design is not chosen" \
-    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the body has the line \`Design: needed\` and no comment is headed \`## Chosen design\`'"
+    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the body has the line \`Design: needed\` but no \`## Chosen design\` section, and no comment is headed \`## Chosen design\`'"
 check_criterion "issue-runner builds the chosen design" \
-    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'The newest comment headed \`## Chosen design\`'"
+    "tr -s '\n ' ' ' < $RUNNER | grep -qF 'the newest comment headed \`## Chosen design\`, else the \`## Chosen design\` section in the body'"
 for f in $SKILL $COMMAND; do
     check_criterion "$f may not edit files, merge or create" \
         "! grep '^allowed-tools:' $f | grep -qE 'Edit|Write|merge|create|story (move|pass|fail)|skali-work \*'"
@@ -123,14 +123,47 @@ check_criterion "it records each reply" \
     "says 'record it with \`skali-work session set\`, so that the record holds where each one stopped'"
 check_criterion "it says when the desk can be closed, and not before" \
     "says 'run \`skali-desk --stop\`' && says 'Never close a session yourself.'"
+# the "Winding down" section alone, on one line
+winding() { sed -n '/^## Winding down/,$p' "$SKILL" | tr -s '\n ' ' '; }
+# whether the first phrase stands in that section, before the second
+before() { winding | grep -qF -- "$1" && winding | sed "s/$2.*//" | grep -qF -- "$1"; }
+allowed() { for f in $SKILL $COMMAND; do grep '^allowed-tools:' $f | grep -qF -- "Bash($1)" || return 1; done; }
+check_criterion "winding down holds the checks first, before the sessions are sent stop" \
+    "before 'run \`skali-work check hold\` first' 'send each session one message: stop.' && allowed 'skali-work check hold'"
+check_criterion "it waits for the running checks before it says the sessions can be closed" \
+    "before 'run \`skali-work check wait\`' 'tell the developer that the sessions can be closed' && allowed 'skali-work check wait'"
+check_criterion "winding down ends with writing down the handover" \
+    "before '4. End with the handover' 'tell the developer that the sessions can be closed' &&
+     winding | grep -qF 'skali-work handover set --body-file /dev/stdin' &&
+     ! sed -n '/^4\. End with the handover/,\$p' $SKILL | tail -n +2 | grep -q '^[0-9]\. ' && allowed 'skali-work handover set *'"
+check_criterion "after the restart it releases the hold" \
+    "before 'After the restart, run \`skali-work check release\`' 'go through step 1' && allowed 'skali-work check release'"
 check_criterion "after a restart it reads where the sessions stopped" \
     "says 'the comment headed \`## Stopped\`'"
+check_criterion "the start of the day is covered by just up from the desk script" \
+    "says 'The start of the day is covered by \`just up\`, which the desk script runs'"
+check_criterion "at the start it reads the record and the handover first" \
+    "says 'First read the record (\`skali-work session list\`) and the handover of the last day (\`skali-work handover view\`)' &&
+     allowed 'skali-work handover view'"
+check_criterion "at the start it asks each worker what it has open" \
+    "says 'Then ask each worker what it has open'"
+check_criterion "at the start one worker per repo checks main" \
+    "says 'Have one worker per repo run \`skali-work check main\`'"
+check_criterion "no work is handed out until the machine is ready" \
+    "says 'Hand out no work until the machine is ready'"
 readme() { tr -s '\n ' ' ' < README.md | grep -qF -- "$1"; }
 check_criterion "the README describes the same check flow" \
     "readme 'Drafts are checked and marked ready in parallel, and checks are per repo' &&
      readme 'a fix or a revert comes before more drafts of that repo are marked ready' &&
      readme 'merge button catches textual conflicts' && readme 'GitHub CI at sync catch semantic breakage'"
 check_criterion "the README lists the command" "grep -qF '| \`/skali:orchestrate\` |' README.md"
+check_criterion "one bump pull request for all plugin merges since the last bump" \
+    "says 'have one bump pull request opened for all plugin merges since the last bump'"
+check_criterion "it says when to ask for the bump, and that it is for no story" \
+    "says 'Ask for it when no plugin pull request that is ready waits to be merged' &&
+     says 'The bump is for no story'"
+check_criterion "after the merge the developer updates and reloads" \
+    "says 'After its merge the developer runs \`just update\` in the marketplace folder and reloads the plugins'"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

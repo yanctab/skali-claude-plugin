@@ -133,8 +133,12 @@ check failure "failed in just test with main $old_main"
 check_criterion "a failed check is failed" '[ "$(verdict)" = "failed no" ]'
 check pending "running with main $old_main"
 check_criterion "a running one is running" '[ "$(verdict)" = "running no" ]'
+check error "stopped with main $old_main"
+check_criterion "a stopped one is stopped" '[ "$(verdict)" = "stopped no" ]'
+check error "broke with main $old_main"
+check_criterion "another error is failed" '[ "$(verdict)" = "failed no" ]'
 echo '[]' > "$WORK/statuses.json"
-check_criterion "without one it is none" '[ "$(verdict)" = "none no" ]'
+check_criterion "without one it is not-run" '[ "$(verdict)" = "not-run no" ]'
 check success "passed with main $old_main"
 folder=other
 check_criterion "from a clone of another repo the check stays passed" '[ "$(verdict)" = "passed unknown" ]'
@@ -150,8 +154,10 @@ check failure "failed in just test with main $old_main"
 check_criterion "not when the check failed" 'not_ready failed'
 check pending "running with main $old_main"
 check_criterion "not while it runs" 'not_ready running'
+check error "stopped with main $old_main"
+check_criterion "not when the check was stopped" 'not_ready "its checks are \"stopped\""'
 echo '[]' > "$WORK/statuses.json"
-check_criterion "not without a check" 'not_ready none'
+check_criterion "not without a check" 'not_ready "its checks are \"not-run\""'
 check success "passed with main $old_main"
 pull clash
 check_criterion "not with a conflict" 'not_ready "conflicts with main"'
@@ -181,7 +187,7 @@ check_criterion "queue list shows each pull request with its repo, number, state
      [ "$(row 2)" = "| app | [#2]($at/app/pulls/2) | ready | passed | yes |" ] &&
      [ "$(row 1)" = "| app | [#1]($at/app/pulls/1) | draft | passed | no |" ]'
 check_criterion "where the probe cannot run for a repo, its conflicts are unknown" \
-    '[ "$(row 3)" = "| web | [#3]($at/web/pulls/3) | draft | none | unknown |" ]'
+    '[ "$(row 3)" = "| web | [#3]($at/web/pulls/3) | draft | not-run | unknown |" ]'
 
 echo ""
 if [ $ERRORS -eq 0 ]; then

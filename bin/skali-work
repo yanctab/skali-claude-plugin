@@ -3,6 +3,8 @@
 # skills and agents call this program and never need to know the service.
 #
 #   skali-work where
+#   skali-work plugin probe                    whether the installed plugin is the
+#                                              one the marketplace pins, from any folder
 #   skali-work kind <ref>                      "feature" or "story", a tab, the title
 #   skali-work feature create --title <t> --body-file <f>
 #   skali-work feature list                    the open features and how far they are, as a table
@@ -48,6 +50,18 @@
 #                                              records what a session works on
 #   skali-work session free <name>             clears it
 #   skali-work check main                      lint and test main's newest commit
+#   skali-work check running                   the checks running on this machine
+#   skali-work check wait                      returns when none of them runs any
+#                                              more; it has no timeout
+#   skali-work check hold                      no check starts on this machine:
+#                                              "pr check" and "check main" exit
+#                                              with 4 and write nothing
+#                                              When the repo has a recipe
+#                                              "ready" and it fails, they exit
+#                                              with 5 and write nothing, too
+#   skali-work check release                   lifts the hold
+#   skali-work handover set --body-file <f>    replaces the handover of the day
+#   skali-work handover view                   prints it
 #   skali-work session list                    each session, its PRD and its state, as a table
 #   skali-work queue list                      the open pull requests by repo, as a table
 #   skali-work question list                   the open questions to the developer
@@ -105,8 +119,10 @@
 # "pr view" prints {url, title, author, state, draft, commit, checks, conflicts, body}
 # and on Gitea also checked_main, the commit of main that the check ran with,
 # or null without a check.
-#   checks      passed, failed, running or none. On Gitea a check that passed
-#               stays passed when main changes
+#   checks      passed, running, failed, stopped or not-run. stopped is a check
+#               that was stopped half-way (Gitea only), not-run a commit with no
+#               check. On Gitea a check that passed stays passed when main
+#               changes
 #   conflicts   yes, no or unknown. On Gitea git is asked whether it merges
 #               cleanly with the main of today, which needs git 2.38 or later;
 #               unknown also outside a clone of the pull request's repo
@@ -130,10 +146,14 @@
 # request is for, on Gitea by its "For <plan>#<number>" line: the feature
 # there, the issue under "## Parent" on GitHub.
 #
+# "handover set" keeps what the orchestrating session writes down when the day
+# winds down, in handover.md beside sessions.json. There is one handover: each
+# "set" replaces it. "handover view" says "No handover." when none was written.
+#
 # "queue list" shows the open pull requests of every repo of the organisation,
 # grouped by repo, with their checks and conflicts as "pr view" gives them.
 # Each repo starts with a row "main": the check on the newest commit of its
-# main, passed, failed, running or none. A repo does not wait on another.
+# main, with the outcomes of "checks" above. A repo does not wait on another.
 # Within a repo the ready ones stand first, then the drafts, by number.
 #
 # A question to the developer stands in one place: the section "## Questions" of
@@ -464,7 +484,7 @@ github_pr_view() { # <url>
             else (.conclusion // .state) | if IN("SUCCESS", "NEUTRAL", "SKIPPED") then "passed"
                 elif IN("PENDING", "EXPECTED") then "running" else "failed" end end] as $checks
         | {url, title, author: .author.login, state, draft: .isDraft, commit: .headRefOid,
-           checks: (if $checks == [] then "none" else [("failed", "running", "passed") | select(IN($checks[]))][0] end),
+           checks: (if $checks == [] then "not-run" else [("failed", "running", "passed") | select(IN($checks[]))][0] end),
            conflicts: ({MERGEABLE: "no", CONFLICTING: "yes"}[.mergeable] // "unknown"), body}'
 }
 
@@ -736,8 +756,10 @@ check_name="just lint and test"
 
 # jq: of a commit's statuses, the newest of the check, and what it says
 jq_check='def latest_check($name): map(select(.context == $name)) | max_by(.id);
-    def verdict: if . == null then "none" elif .status == "pending" then "running"
-        elif .status != "success" then "failed" else "passed" end;'
+    def verdict: if . == null then "not-run" elif .status == "pending" then "running"
+        elif .status == "success" then "passed"
+        elif .status == "error" and ((.description // "") | startswith("stopped")) then "stopped"
+        else "failed" end;'
 
 # Prints whether a pull request's commit conflicts with the main of today:
 # "no", "yes", or "unknown" when git cannot tell, also outside a clone of its
@@ -784,6 +806,7 @@ write_check() { # <state> <words>
 }
 end_check() { # also when it is stopped half-way
     [[ -z "$check_running" ]] || write_check error stopped || true
+    rm -f "$checks_dir/$$.json"
     # before the folder: after Esc there is about 1.5 s until SIGKILL, and a
     # large folder takes longer. git goes on removing it, but this shell does not
     git update-ref -d refs/skali-check/main || true
@@ -808,7 +831,75 @@ start_check() { # [<refspec>...]: takes the lock, fetches main and them
     git fetch --quiet origin "+refs/heads/main:refs/skali-check/main" "$@"
     check_main="$(git rev-parse refs/skali-check/main)"
 }
+# when a process started, in clock ticks since boot: with the pid it names one
+# process, also after the pid is used again
+process_start() { # <pid>
+    local stat fields
+    stat="$(cat "/proc/$1/stat" 2> /dev/null)" || return 1
+    # field 22; the name before ")" can hold spaces
+    read -ra fields <<< "${stat##*) }"
+    echo "${fields[19]}"
+}
+# Each running check has a file of its own beside the record of the sessions, so
+# that all clones and worktrees see it.
+register_check() {
+    mkdir -p "$checks_dir"
+    jq -n --argjson pid "$$" --arg start "$(process_start "$$")" --arg repo "$repo" --arg commit "$check_commit" \
+        '{pid: $pid, start: $start, repo: $repo, commit: $commit}' > "$checks_dir/.$$"
+    # in one step: "check running" never reads half a file
+    mv "$checks_dir/.$$" "$checks_dir/$$.json"
+}
+hold_checks() { # a file, so that it stays when this process has exited
+    mkdir -p "${hold_file%/*}"
+    touch "$hold_file"
+    echo "Checks are held."
+}
+release_checks() {
+    rm -f "$hold_file"
+    echo "Checks are released."
+}
+list_checks() {
+    local entry pid json start rows=""
+    for entry in "$checks_dir"/*.json; do
+        [[ -e "$entry" ]] || continue
+        # a check that ends just now takes its file away
+        json="$(cat "$entry" 2> /dev/null)" || continue
+        # a check that was killed could not take its file away
+        pid="${entry##*/}"
+        pid="${pid%.json}"
+        kill -0 "$pid" 2> /dev/null || continue
+        # and another process can have its pid now. An entry of an older
+        # plugin has no start time
+        start="$(jq -r '.start // empty' <<< "$json")"
+        [[ -z "$start" || "$start" == "$(process_start "$pid")" ]] || continue
+        rows+="$(jq -r '"| \(.pid) | \(.repo) | \(.commit) |"' <<< "$json")"$'\n'
+    done
+    [[ -n "$rows" ]] || { echo "No checks are running."; return; }
+    printf '| Pid | Repo | Commit |\n|---|---|---|\n%s' "$rows"
+}
+wait_checks() { # no timeout: whoever started it stops it
+    while [[ "$(list_checks)" != "No checks are running." ]]; do sleep 1; done
+    echo "No checks are running."
+}
+# Whether the machine can run the checks, as the recipe "ready" of the repo
+# says, so that a missing database never shows as a fault of the code
+check_machine() {
+    local recipes reason
+    if ! recipes="$(just --summary 2> /dev/null)"; then
+        # no justfile is no fault; any other reason is what just says it is
+        reason="$(just --summary 2>&1 || true)"
+        [[ "$reason" == *"o justfile found"* ]] || printf '%s\n' "$reason" >&2
+        return 0
+    fi
+    [[ " $recipes " == *" ready "* ]] || return 0
+    reason="$(env -u GITEA_CLI_HOST -u GITEA_CLI_CONFIG_DIR -u GITEA_CLI_NO_UPDATE_NOTIFIER just ready < /dev/null 2>&1 9>&-)" ||
+        fail "the machine is not ready: ${reason:-just ready failed}" 5
+}
 open_check() { # "pending" on the commit, and main in a folder of its own
+    register_check
+    # after it is listed: whoever holds and then lists misses no check
+    [[ ! -e "$hold_file" ]] || fail "checks are held: nothing was checked. 'skali-work check release' lifts the hold" 4
+    check_machine
     check_folder="$(mktemp -d)" check_running=yes
     write_check pending running
     git worktree add --quiet --detach "$check_folder/repo" "$check_main"
@@ -1311,9 +1402,32 @@ question_list() {
 # --- what each session works on ----------------------------------------------
 
 sessions_file="${XDG_DATA_HOME:-${HOME:-}/.local/share}/skali/sessions.json"
+checks_dir="${sessions_file%/*}/checks"
+hold_file="${sessions_file%/*}/checks.hold"
+handover_file="${sessions_file%/*}/handover.md"
 pull_url='^https?://[^ ]+/pulls?/[0-9]+/?$'
 # the line of a pull request that names its story on Gitea
 for_line=$'(^|\n)For ([^ #]+/plan)#([0-9]+)($|\n)'
+
+set_handover() { # --body-file <f>
+    [[ $# -eq 2 && "$1" == --body-file ]] || usage
+    [[ -r "$2" ]] || fail "--body-file is missing, or the file cannot be read. Nothing was done." 2
+    local new
+    mkdir -p "${handover_file%/*}"
+    new="$(mktemp "$handover_file.XXXXXX")"
+    # read once, so that a pipe works too
+    cat "$2" > "$new"
+    if ! grep -q '[^[:space:]]' "$new"; then
+        rm -f "$new"
+        fail "the body file is empty: $2. Nothing was done." 2
+    fi
+    mv "$new" "$handover_file"
+    echo "Handover written."
+}
+view_handover() {
+    [[ -e "$handover_file" ]] || { echo "No handover."; return; }
+    cat "$handover_file"
+}
 
 # Prints the address of a story, from its number or address.
 story_url() { # <ref>
@@ -1624,7 +1738,7 @@ github_main_check() { # <name of the repo>
         repository(owner: $owner, name: $name) { ref(qualifiedName: "refs/heads/main") {
             target { ... on Commit { statusCheckRollup { state } } } } } }' --jq '
         .data.repository.ref.target.statusCheckRollup.state
-        | if . == null then "none" elif . == "SUCCESS" then "passed"
+        | if . == null then "not-run" elif . == "SUCCESS" then "passed"
             elif IN("PENDING", "EXPECTED") then "running" else "failed" end'
 }
 
@@ -1671,9 +1785,53 @@ queue_list() {
     done <<< "$pulls"
 }
 
+# --- the installed plugin ----------------------------------------------------
+
+# The sessions load the plugin from plugins/skali-dev in the folder that Claude
+# Code has as the marketplace, and the marketplace's main pins the commit it
+# should be at. The fetch adds objects there and moves no branch. It returns
+# non-zero when one of these cannot be read; set -e does not help here, since
+# the caller goes on with "cannot tell". A remote that does not answer or asks
+# for a password ends it too, as the desk waits for the answer.
+probe_plugin() {
+    local folder plugin installed head pinned ssh
+    folder="$(jq -r '."yanctab-marketplace".source | select(.source == "directory").path' \
+        "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/known_marketplaces.json")" || return
+    plugin="$folder/plugins/skali-dev"
+    # without its own .git, git would answer for the marketplace around it
+    [[ -n "$folder" && -e "$plugin/.git" ]] || return
+    installed="$(git -C "$plugin" rev-parse --verify --quiet HEAD)" || return
+    # no asking, also not in a window: an empty GIT_ASKPASS is what stops git,
+    # as it wins over core.askPass and SSH_ASKPASS
+    export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= SSH_ASKPASS= SSH_ASKPASS_REQUIRE=never
+    # ssh in batch mode, added to the ssh that git would run here, so that its
+    # keys and options stay
+    ssh="${GIT_SSH_COMMAND:-$(git -C "$folder" config core.sshCommand)}"
+    [[ -n "$ssh" || -z "${GIT_SSH:-}" ]] || ssh="$(printf '%q' "$GIT_SSH")"
+    export GIT_SSH_COMMAND="${ssh:-ssh} -o BatchMode=yes"
+    head="$(timeout 20 git -C "$folder" ls-remote --exit-code origin refs/heads/main)" || return
+    timeout 60 git -C "$folder" fetch --quiet --no-write-fetch-head --no-recurse-submodules \
+        --refmap= origin refs/heads/main || return
+    pinned="$(git -C "$folder" rev-parse --verify --quiet "${head%%[[:space:]]*}:plugins/skali-dev")" || return
+
+    if [[ "$installed" == "$pinned" ]]; then
+        echo matches
+    # a pin that the checkout does not even have is not one it is ahead of
+    elif git -C "$plugin" merge-base --is-ancestor "$pinned" "$installed" 2> /dev/null; then
+        echo "ahead: the marketplace needs a bump"
+    else
+        printf 'behind: run just --justfile %q update\n' "$folder/justfile"
+    fi
+}
+
 # --- the commands ------------------------------------------------------------
 
 [[ $# -ge 1 ]] || usage
+# the probe is about this machine: it needs no repo
+if [[ "$1 ${2:-}" == "plugin probe" ]]; then
+    probe_plugin || echo "cannot tell"
+    exit 0
+fi
 # a pull request says itself where it is, also outside its repo
 if [[ "$1 ${2:-}" =~ ^pr\ (state|merged|view|diff)$ ]] && [[ "${3:-}" == https://github.com/* ]]; then
     service=github
@@ -1687,7 +1845,7 @@ case "$command" in
     *) [[ $# -ge 2 ]] || usage; command="$1 $2"; shift 2 ;;
 esac
 case "$command" in
-    where | *" create" | *" list" | "check main") ;;
+    where | *" create" | *" list" | "check main" | "check running" | "check wait" | "check hold" | "check release" | "handover view") ;;
     *) [[ -n "${1:-}" ]] || usage ;;
 esac
 
@@ -1696,6 +1854,12 @@ case "$service $command" in
     "gitea where") echo "gitea $repo, features and stories in $plan" ;;
     "github check main") fail "on GitHub its CI checks main" 2 ;;
     "gitea check main") gitea_check_main ;;
+    *" check running") list_checks ;;
+    *" check wait") wait_checks ;;
+    *" check hold") hold_checks ;;
+    *" check release") release_checks ;;
+    *" handover set") set_handover "$@" ;;
+    *" handover view") view_handover ;;
 
     "github kind")
         gh issue view "$1" --json title --jq '(if .title | startswith("PRD:") then "feature" else "story" end) + "\t" + .title'

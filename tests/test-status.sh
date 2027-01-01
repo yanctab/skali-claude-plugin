@@ -61,11 +61,11 @@ search() {
     done | jq -s '[.]' > "$WORK/gitea/search.json"
 }
 
-# main_of <repo> <commit> [<status of its check>]
+# main_of <repo> <commit> [<status of its check> [<first word of its description>]]
 main_of() {
     echo "{\"name\": \"main\", \"commit\": {\"id\": \"$2\"}}" > "$WORK/gitea/branch-$1.json"
     [[ -z "${3:-}" ]] ||
-        echo "[[{\"id\": 1, \"context\": \"just lint and test\", \"status\": \"$3\", \"description\": \"x with main $2\"}]]" \
+        echo "[[{\"id\": 1, \"context\": \"just lint and test\", \"status\": \"$3\", \"description\": \"${4:-x} with main $2\"}]]" \
             > "$WORK/gitea/statuses-$2.json"
 }
 main_row() { grep "^| $1 | main |" <<< "$(queue)"; }
@@ -88,17 +88,19 @@ expected='| Repo | Pull request | State | Check | Conflicts |
 | app | [#15](http://gitea.test/club/app/pulls/15) | ready | passed | unknown |
 | app | [#9](http://gitea.test/club/app/pulls/9) | draft | failed | unknown |
 | app | [#12](http://gitea.test/club/app/pulls/12) | draft | passed | unknown |
-| web | main |  | none |  |
-| web | [#3](http://gitea.test/club/web/pulls/3) | draft | none | unknown |'
+| web | main |  | not-run |  |
+| web | [#3](http://gitea.test/club/web/pulls/3) | draft | not-run | unknown |'
 check_criterion "the queue is one table, grouped by repo, with each check and its conflicts" \
     '[ "$table" = "$expected" ]'
 main_of web webmain failure
 check_criterion "a repo whose main check failed says so" '[ "$(main_row web)" = "| web | main |  | failed |  |" ]'
 main_of web webmain pending
 check_criterion "and one whose main check runs" '[ "$(main_row web)" = "| web | main |  | running |  |" ]'
+main_of web webmain error stopped
+check_criterion "and one whose main check was stopped" '[ "$(main_row web)" = "| web | main |  | stopped |  |" ]'
 main_of web newer
 check_criterion "it is the check of main's newest commit, not of an earlier one" \
-    '[ "$(main_row web)" = "| web | main |  | none |  |" ]'
+    '[ "$(main_row web)" = "| web | main |  | not-run |  |" ]'
 rm "$WORK/gitea/branch-web.json"
 table="$(queue)"
 check_criterion "a main that cannot be read is unknown, with the reason, and the rest is shown" \
@@ -144,7 +146,7 @@ on_main() {
     jq -n --argjson state "$1" '{data: {repository: {ref: {target:
         {statusCheckRollup: (if $state == null then null else {state: $state} end)}}}}}' > "$WORK/main-app.json"
 }
-for pair in '"SUCCESS" passed' '"FAILURE" failed' '"ERROR" failed' '"PENDING" running' 'null none'; do
+for pair in '"SUCCESS" passed' '"FAILURE" failed' '"ERROR" failed' '"PENDING" running' 'null not-run'; do
     read -r state verdict <<< "$pair"
     on_main "$state"
     check_criterion "on GitHub main with CI $state is $verdict" '[ "$(main_row app)" = "| app | main |  | $verdict |  |" ]'
@@ -204,6 +206,12 @@ check_criterion "the orchestrator shows the status with the status skill" \
     "says $orchestrate 'For the status tables, load \`skali:status\`' && ! grep -qF '| Session | PRD | Now |' $orchestrate"
 for f in $orchestrate commands/orchestrate.md; do
     check_criterion "$f may read the open pull requests by repo" "grep '^allowed-tools:' $f | grep -qF 'Bash(skali-work queue list)'"
+done
+
+# --- the outcomes of a check ---
+outcomes='`passed`, `running`, `failed`, `stopped` or `not-run`'
+for f in README.md skills/list-queue/SKILL.md; do
+    check_criterion "$f lists the outcomes of a check" 'says $f "$outcomes"'
 done
 
 # --- no order of checks ---

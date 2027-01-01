@@ -96,9 +96,9 @@ there is nothing to build. Return instead:
 > This is a manual test, not something to build. A test session runs it with
 > `/skali:tester <issue-number>`, or the developer when it is by hand.
 
-Reject it too when the body has the line `Design: needed` and no comment is
-headed `## Chosen design`: how the screen looks is not chosen yet. Return
-instead:
+Reject it too when the body has the line `Design: needed` but no
+`## Chosen design` section, and no comment is headed `## Chosen design`: how
+the screen looks is not chosen yet. Return instead:
 
 > This story needs design work first. A designer session does it with
 > `/skali:designer`, and the developer chooses.
@@ -116,7 +116,8 @@ On acceptance, parse:
   plus a one-sentence change description; use to orient implementation
   without needing to explore the codebase first; do not be constrained
   if TDD or the codebase reveals a better path)
-- The newest comment headed `## Chosen design`, when there is one: the
+- The chosen design, when there is one: the newest comment headed
+  `## Chosen design`, else the `## Chosen design` section in the body. The
   developer chose it, so build the screen as it says. It tells how the
   acceptance criteria look, and adds none
 - Optional `prd-slug` input: a loop-mode caller may pass this to
@@ -162,7 +163,7 @@ called, where it stands or what it looks like, what is stored, and how it
 fits what is there. Read the code under `## Files` as far as you need to see
 them. A `## To decide first` section names choices that were seen when the
 story was sliced: put them on your list. A choice that the story, its
-`## Chosen design` comment or an answer settles is not open.
+chosen design or an answer settles is not open.
 
 A choice **would change what gets built** when its options give a different
 behaviour, interface, data or scope, so that a wrong guess means building it

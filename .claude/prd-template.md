@@ -21,6 +21,26 @@ What are the key architectural or design decisions? What trade-offs did you make
 
 How will you test this feature? What scenarios are critical to test?
 
+## Test plan
+
+What a person tries when the work is done. Numbered scenarios, each in this
+shape:
+
+### T1 — <name>
+
+- Stories: the numbers of the user stories it covers
+- Steps: what a person does, in terms of what they see
+- Expected: what they should see
+- Runs: tester
+
+The last line is `Runs: tester`, or `Runs: by hand` when only a person can run
+the scenario.
+
+## Chosen design
+
+Optional: use this section only when a design was chosen. Otherwise leave it
+out, heading and all.
+
 ## Out of Scope
 
 What is explicitly out of scope for this feature?
