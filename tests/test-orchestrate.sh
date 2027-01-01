@@ -125,6 +125,16 @@ check_criterion "it says when the desk can be closed, and not before" \
     "says 'run \`skali-desk --stop\`' && says 'Never close a session yourself.'"
 check_criterion "after a restart it reads where the sessions stopped" \
     "says 'the comment headed \`## Stopped\`'"
+check_criterion "the start of the day is covered by just up from the desk script" \
+    "says 'The start of the day is covered by \`just up\`, which the desk script runs'"
+check_criterion "at the start it reads the record and the handover first" \
+    "says 'First read the record (\`skali-work session list\`) and the handover'"
+check_criterion "at the start it asks each worker what it has open" \
+    "says 'Then ask each worker what it has open'"
+check_criterion "at the start one worker per repo checks main" \
+    "says 'Have one worker per repo run \`skali-work check main\`'"
+check_criterion "no work is handed out until the machine is ready" \
+    "says 'Hand out no work until the machine is ready'"
 readme() { tr -s '\n ' ' ' < README.md | grep -qF -- "$1"; }
 check_criterion "the README describes the same check flow" \
     "readme 'Drafts are checked and marked ready in parallel, and checks are per repo' &&
